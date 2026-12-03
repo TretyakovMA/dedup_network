@@ -16,6 +16,8 @@ package tx_pkg;
     import tdl_tx_pkg::*;
 
     `include "custom_report_server.sv"
+
+    // configs
     `include "configs/agent_config.sv"
     `include "configs/tx_config.sv"
 
@@ -40,9 +42,15 @@ package tx_pkg;
     // environments
     `include "env/tx_env.sv"
 
-    `include "sequences/spi_sequences/spi_simple_seq.sv"
+    // sequences
+    `include "sequences/tx_base_seq.sv"
+    `include "sequences/tx_config_seq.sv"
+    `include "sequences/tx_simple_seq.sv"
 
+    // tests
     `include "tests/tx_base_test.sv"
-    `include "tests/spi_simple_test.sv"
+    `include "tests/tx_simple_test.sv"
+    `include "tests/tx_reg_hw_reset_test.sv"
+    `include "tests/tx_reg_bit_bash_test.sv"
 endpackage
 `endif

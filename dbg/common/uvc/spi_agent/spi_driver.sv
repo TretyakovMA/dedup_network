@@ -25,11 +25,6 @@ class spi_driver extends uvm_driver #(spi_transaction);
         @(posedge vif.clk iff vif.rst_n == 1);
     endtask: wait_initial_reset
 
-    task post_configure_phase(uvm_phase phase);
-        sclk_half_period = cfg.get_sclk_half_period();
-    endtask: post_configure_phase
-
-
     task edge_sck();
         if(cfg.cpol)
             @(posedge vif.sclk);
@@ -112,9 +107,10 @@ class spi_driver extends uvm_driver #(spi_transaction);
 
 
 
-    task main_phase(uvm_phase phase);
+    task run_phase(uvm_phase phase);
         
         wait_initial_reset();
+        sclk_half_period = cfg.get_sclk_half_period();
 
         forever begin
             seq_item_port.get_next_item(transaction);
@@ -126,7 +122,7 @@ class spi_driver extends uvm_driver #(spi_transaction);
             end
         end
         
-    endtask: main_phase
+    endtask: run_phase
 
 
 endclass

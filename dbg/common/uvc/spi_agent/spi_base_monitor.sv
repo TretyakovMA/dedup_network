@@ -53,10 +53,6 @@ virtual class spi_base_monitor extends uvm_monitor;
     endfunction: connect_phase
 
 
-    task post_configure_phase(uvm_phase phase);
-        delay = cfg.get_sclk_half_period();
-    endtask: post_configure_phase
-
     task collect_mosi(output bit[7:0] data);
         for (int i = 0; i < 8; i++) begin
             edge_sck();
@@ -89,10 +85,11 @@ virtual class spi_base_monitor extends uvm_monitor;
         return 0;
     endfunction
 
-    task main_phase(uvm_phase phase);
-        super.main_phase(phase);
+    task run_phase(uvm_phase phase);
+        super.run_phase(phase);
 
         wait_initial_reset();
+        delay = cfg.get_sclk_half_period();
 
         forever begin
             bit[7:0] val;
@@ -115,7 +112,7 @@ virtual class spi_base_monitor extends uvm_monitor;
                 end
             end
         end
-    endtask: main_phase
+    endtask: run_phase
 
 endclass
 `endif
