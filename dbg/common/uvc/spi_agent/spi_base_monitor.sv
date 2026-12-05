@@ -38,17 +38,17 @@ virtual class spi_base_monitor extends uvm_monitor;
 
 
     
-    function void build_phase(uvm_phase phase);
+    virtual function void build_phase(uvm_phase phase);
         super.build_phase(phase);
         ap = new("ap", this);
     endfunction: build_phase
 
 
-    function void connect_phase(uvm_phase phase);
+    virtual function void connect_phase(uvm_phase phase);
         super.connect_phase(phase);
 
         if(!uvm_config_db#(virtual spi_interface.monitor)::get(this, "", "vif", vif))
-            `uvm_fatal(get_name(), "Faild to get interface")
+            `uvm_fatal(get_name(), "Failed to get interface")
 
     endfunction: connect_phase
 
@@ -97,7 +97,7 @@ virtual class spi_base_monitor extends uvm_monitor;
 
             collect_mosi(val);
             transaction.addr = val[7:1];
-            transaction.op = spi_transaction::spi_command_t'(val[0]);
+            transaction.op   = spi_transaction::spi_command_t'(val[0]);
 
             if(select_transaction(transaction)) begin
                 collect_transaction_data(transaction);

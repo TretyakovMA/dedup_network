@@ -60,7 +60,7 @@ class sdr_monitor extends uvm_monitor;
             end
         endcase
 
-        `uvm_info(get_name(), {"SDR Transaction: ", transaction.convert2string()}, UVM_MEDIUM)
+        `uvm_info(get_type_name(), {"SDR Transaction: ", transaction.convert2string()}, UVM_LOW)
         ap.write(transaction);
     endtask
 

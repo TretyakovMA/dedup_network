@@ -53,12 +53,13 @@ class axis_driver extends uvm_driver #(axis_transaction);
         vif.tdata  <= transaction.data;
         vif.tvalid <= 1;
         vif.tlast  <= 1;
-        @(posedge vif.clk iff vif.tready);
+        @(posedge vif.clk iff (vif.tvalid && vif.tready));
+        @(negedge vif.clk);
         
         vif.tvalid <= 0;
         vif.tlast  <= 0;
         vif.tdata  <= 'h0;
-        @(posedge vif.clk);
+        @(negedge vif.clk);
 
         seq_item_port.item_done();
     endtask

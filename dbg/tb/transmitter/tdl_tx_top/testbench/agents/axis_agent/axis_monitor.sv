@@ -38,7 +38,7 @@ class axis_monitor extends uvm_monitor;
         transaction = axis_transaction::type_id::create("transaction");
 
         transaction.data = vif.tdata;
-        `uvm_info(get_name(), {"AXIS Transaction: ", transaction.convert2string()}, UVM_MEDIUM)
+        `uvm_info(get_type_name(), {"AXIS Transaction: ", transaction.convert2string()}, UVM_LOW)
         ap.write(transaction);
     endtask
 
