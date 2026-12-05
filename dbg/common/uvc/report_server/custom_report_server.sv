@@ -1,7 +1,5 @@
 `ifndef CUSTOM_REPORT_SERVER
 `define CUSTOM_REPORT_SERVER
-
-
 class custom_report_server extends uvm_default_report_server;
 
     // ANSI-коды цветов для терминала
@@ -21,6 +19,7 @@ class custom_report_server extends uvm_default_report_server;
 
     localparam string DEFAULT         = "\033[0m";
 
+    localparam string REPORT_FORMAT   = "%s | %s | Time: %s | %s";
 
 
     // Сообщение без ANSI-кодов (для логов в файлах)
@@ -32,8 +31,8 @@ class custom_report_server extends uvm_default_report_server;
     local string  error_color   = RED_BOLD;
     local string  fatal_color   = RED_BACKGROUND;
     
-    local string  time_color    = CYAN;
-    local string  id_color      = CYAN_UNDERLINED;
+    local string  time_color    = DEFAULT;
+    local string  id_color      = DEFAULT;
     local string  msg_color     = DEFAULT;
     local string  reset         = DEFAULT;
 
@@ -148,10 +147,7 @@ class custom_report_server extends uvm_default_report_server;
         uvm_report_message report_message,
         string             report_object_name = "" 
     );
-        string result;
-
         uvm_severity severity = report_message.get_severity();
-        string name           = report_message.get_report_object().get_type_name();
         string id             = report_message.get_id();
         string message        = report_message.get_message();
         string filename       = report_message.get_filename();
@@ -160,66 +156,42 @@ class custom_report_server extends uvm_default_report_server;
         string sev_str, time_str, id_str, file_str;
         string color_mark;
         string message_color;
-        int    id_fields;
+        string sev_color;
 
+        void'($sscanf(id, "%s %s", id, color_mark));
+        if (id.len() > 15)
+            id = id.substr(0, 14);
+        id_str = $sformatf("%-15s", id);
 
+        sev_str = severity.name();
+        time_str = $sformatf("%0t", $time);
+        if (filename != "")
+            file_str = $sformatf("%s |Line: %2d", filename, line);
 
-        id_fields = $sscanf(id, "%s %s", id, color_mark);
-        message_color = get_message_color(color_mark);
-
-        if(severity == UVM_ERROR || severity == UVM_FATAL) begin
-            message_color = RED;
-        end
-        
-
-
-        if (filename == "")
-            file_str = "";
-        else
-            file_str = $sformatf("%s |Line: %2d\n", filename, line);
-
-        no_ansi_msg = $sformatf("%s %sTime: %0t | %-21s | %s: \nMessage: %s\n\n",
-                        severity.name(),
-                        file_str,
-                        $time,
-                        name,
-                        id,
-                        message
-        ); 
-
-        if(no_color) begin
+        no_ansi_msg = $sformatf(REPORT_FORMAT, sev_str, id_str, time_str, message);
+        if (no_color)
             return no_ansi_msg;
-        end
-        else begin
-            string sev_color;
 
-            case (severity)
-                UVM_INFO:    sev_color = info_color;
-                UVM_WARNING: sev_color = warning_color;
-                UVM_ERROR:   sev_color = error_color;
-                UVM_FATAL:   sev_color = fatal_color;
-                default:     sev_color = reset;
-            endcase
-            
-            sev_str    = {sev_color, severity.name(), DEFAULT, " | "};
+        case (severity)
+            UVM_INFO:    sev_color = info_color;
+            UVM_WARNING: sev_color = warning_color;
+            UVM_ERROR:   sev_color = error_color;
+            UVM_FATAL:   sev_color = fatal_color;
+            default:     sev_color = reset;
+        endcase
 
-            
-            time_str   = {"Time: ", $sformatf("%s%0t%s",time_color, $time, DEFAULT)};
-            id_str     = {id_color, id, DEFAULT};
-            
-            message = {message_color, message, DEFAULT, "\n\n"};
-        end
+        message_color = get_message_color(color_mark);
+        if (severity inside {UVM_ERROR, UVM_FATAL})
+            message_color = RED;
 
-        result = $sformatf("%s%s%s | %-21s | %s: \n%s",
-                        sev_str,
-                        file_str,
-                        time_str,
-                        name,
-                        id_str,
-                        message
-        ); 
+        sev_str = {sev_color, sev_str, DEFAULT};
+        if(severity == UVM_INFO)
+            sev_str = {sev_str, " "};
+        time_str = {time_color, time_str, DEFAULT};
+        id_str = {id_color, id, DEFAULT, id_str.substr(id.len(), id_str.len() - 1)};
+        message = {message_color, message, DEFAULT};
 
-        return result;
+        return $sformatf(REPORT_FORMAT, sev_str, id_str, time_str, message);
     endfunction: compose_report_message
 
     virtual function void report_summarize(UVM_FILE file=0);
@@ -235,5 +207,4 @@ class custom_report_server extends uvm_default_report_server;
     endfunction: report_summarize
 
 endclass
-
 `endif
