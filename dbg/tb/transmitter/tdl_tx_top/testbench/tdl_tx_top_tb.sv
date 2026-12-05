@@ -24,7 +24,8 @@ module tdl_tx_top_tb;
 
     tdl_tx_top #(
         .DATA_WIDTH(DATA_WIDTH),
-        .FIFO_DEPTH(FIFO_DEPTH)
+        .FIFO_DEPTH(FIFO_DEPTH),
+        .DICT_SIZE (TX_DICT_SIZE)
     ) dut (
         .clk   (clk_if.clk),
         .rst_n (rst_if.rst),

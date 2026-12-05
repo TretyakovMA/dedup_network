@@ -83,14 +83,14 @@ class tx_base_test extends uvm_test;
         uvm_report_server server = uvm_report_server::get_server();
         
         if(server.get_severity_count(UVM_ERROR) > 0 || server.get_severity_count(UVM_FATAL) > 0) begin
-            `uvm_info({get_name(), " mark_red"}, {
+            `uvm_info({get_name(), " mark_red"}, { "\n",
                 "* * * * * * * * * * * * * * * * * * * *\n",
                 "* * * * * * * TEST FAILED * * * * * * *\n",
                 "* * * * * * * * * * * * * * * * * * * *"
             }, UVM_NONE)
         end
         else begin
-            `uvm_info({get_name(), " mark_green"}, {
+            `uvm_info({get_name(), " mark_green"}, { "\n",
                 "* * * * * * * * * * * * * * * * * * * *\n",
                 "* * * * * * * TEST PASSED * * * * * * *\n",
                 "* * * * * * * * * * * * * * * * * * * *"

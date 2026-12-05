@@ -9,6 +9,10 @@ class tx_reg_bit_bash_test extends tx_base_test;
 
     uvm_reg_bit_bash_seq bit_bash_seq;
 
+    virtual function void setup_tx_config();
+        cfg.apply_dut_config = 1'b0;
+    endfunction: setup_tx_config
+
     task main_phase(uvm_phase phase);
         super.main_phase(phase);
         bit_bash_seq = uvm_reg_bit_bash_seq::type_id::create("bit_bash_seq");
