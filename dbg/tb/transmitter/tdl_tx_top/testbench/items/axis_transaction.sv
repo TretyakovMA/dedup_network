@@ -28,7 +28,7 @@ class axis_transaction extends uvm_sequence_item;
     endfunction
 
     function string convert2string();
-        return $sformatf("axis_data = %b", data);
+        return $sformatf("axis_data = %h", data);
     endfunction: convert2string
 endclass
 `endif

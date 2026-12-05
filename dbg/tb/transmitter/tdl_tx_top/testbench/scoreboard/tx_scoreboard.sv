@@ -9,28 +9,82 @@ class tx_scoreboard extends uvm_scoreboard;
 
     `uvm_analysis_imp_decl(_spi)
     `uvm_analysis_imp_decl(_sdr)
-    `uvm_analysis_imp_decl(_axis)
-    uvm_analysis_imp_spi #(spi_transaction, tx_scoreboard)   spi_ap;
-    uvm_analysis_imp_sdr #(sdr_transaction, tx_scoreboard)   sdr_ap;
-    uvm_analysis_imp_axis #(axis_transaction, tx_scoreboard) axis_ap;
+    `uvm_analysis_imp_decl(_exp_spi)
+    `uvm_analysis_imp_decl(_exp_sdr)
+
+    uvm_analysis_imp_spi #(spi_transaction, tx_scoreboard)       spi_ap;
+    uvm_analysis_imp_sdr #(sdr_transaction, tx_scoreboard)       sdr_ap;
+    uvm_analysis_imp_exp_spi #(spi_transaction, tx_scoreboard)   exp_spi_ap;
+    uvm_analysis_imp_exp_sdr #(sdr_transaction, tx_scoreboard)   exp_sdr_ap;
+
+    tx_ref_model    ref_model;
+    // Ожидаемые транзакции хранятся в порядке их выдачи моделью.
+    sdr_transaction exp_sdr_q[$];
+    spi_transaction exp_spi_q[$];
 
     function void build_phase(uvm_phase phase);
         super.build_phase(phase);
-        spi_ap  = new("spi_ap", this);
-        sdr_ap  = new("sdr_ap", this);
-        axis_ap = new("axis_ap", this);
+        spi_ap      = new("spi_ap", this);
+        sdr_ap      = new("sdr_ap", this);
+        exp_spi_ap  = new("exp_spi_ap", this);
+        exp_sdr_ap  = new("exp_sdr_ap", this);
+        ref_model   = tx_ref_model::type_id::create("ref_model", this);
     endfunction: build_phase
 
+    function void connect_phase(uvm_phase phase);
+        ref_model.exp_spi_ap.connect(this.exp_spi_ap);
+        ref_model.exp_sdr_ap.connect(this.exp_sdr_ap);
+    endfunction
+
+    // Ответы на чтение SPI пока только журналируются.
     function void write_spi(spi_transaction tr);
-        `uvm_info(get_name(), {"Get tr: ", tr.convert2string()}, UVM_LOW)
+        `uvm_info(get_name(), {"Get tr: ", tr.convert2string()}, UVM_FULL)
     endfunction
 
     function void write_sdr(sdr_transaction tr);
-        `uvm_info(get_name(), {"Get tr: ", tr.convert2string()}, UVM_LOW)
+        sdr_transaction exp;
+
+        // Каждый принятый кадр сопоставляется с первым ожидаемым кадром.
+        if (exp_sdr_q.size() == 0) begin
+            `uvm_error(get_name(), {"Unexpected frame: ", tr.convert2string()})
+            return;
+        end
+
+        exp = exp_sdr_q.pop_front();
+        if (!exp.compare(tr)) begin
+            `uvm_error(get_name(), $sformatf("Expected %s, received %s", exp.convert2string(), tr.convert2string()))
+        end
+        else begin
+            `uvm_info({get_name(), " mark_green"}, {"Successful check: ", tr.convert2string()}, UVM_LOW)
+        end
+    endfunction
+    
+
+    task reset_phase(uvm_phase phase);
+        exp_sdr_q.delete();
+        exp_spi_q.delete();
+    endtask
+
+    function void check_phase(uvm_phase phase);
+        super.check_phase(phase);
+
+        // Транзакции, оставшиеся в очередях к концу теста, считаются пропущенными.
+        if (exp_sdr_q.size() != 0)
+            `uvm_error(get_name(), $sformatf("Missing %0d frame(s). First expected: %s",
+                                          exp_sdr_q.size(), exp_sdr_q[0].convert2string()))
+        if (exp_spi_q.size() != 0)
+            `uvm_error(get_name(), $sformatf("Missing %0d SPI transaction(s). First expected: %s",
+                                          exp_spi_q.size(), exp_spi_q[0].convert2string()))
     endfunction
 
-    function void write_axis(axis_transaction tr);
-        `uvm_info(get_name(), {"Get tr: ", tr.convert2string()}, UVM_LOW)
+    function void write_exp_sdr(sdr_transaction tr);
+        `uvm_info(get_name(), {"Get tr: ", tr.convert2string()}, UVM_FULL)
+        exp_sdr_q.push_back(tr);
+    endfunction
+
+    function void write_exp_spi(spi_transaction tr);
+        `uvm_info(get_name(), {"Get tr: ", tr.convert2string()}, UVM_FULL)
+        exp_spi_q.push_back(tr);
     endfunction
 endclass
 `endif

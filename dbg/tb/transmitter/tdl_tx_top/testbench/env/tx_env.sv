@@ -67,10 +67,11 @@ class tx_env extends uvm_env;
             .adapter(adapter)
         );
         
-        spi_agent_h.write_monitor.ap.connect(scoreboard.spi_ap);
+        axis_agent_h.monitor.ap.connect(scoreboard.ref_model.axis_fifo.analysis_export);
+        spi_agent_h.write_monitor.ap.connect(scoreboard.ref_model.spi_ap);
+        spi_agent_h.read_monitor.req_ap.connect(scoreboard.ref_model.spi_ap);
         spi_agent_h.read_monitor.ap.connect(scoreboard.spi_ap);
         sdr_agent_h.monitor.ap.connect(scoreboard.sdr_ap);
-        axis_agent_h.monitor.ap.connect(scoreboard.axis_ap);
     endfunction: connect_phase
 endclass
 `endif
