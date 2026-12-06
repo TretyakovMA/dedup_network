@@ -13,9 +13,7 @@
 | `hwif_in` | Выход | tx_regs_pkg::tx_regs__in_t | Полностью определённые аппаратные поля CSR. |
 | `word_take` | Вход | 1 | fifo_rd_en controller, включая захват Bypass. |
 | `fifo_empty`, `fifo_full` | Вход | По 1 | Состояние FIFO. |
-| `controller_busy` | Вход | 1 | Занятость текущего слова controller. |
-| `controller_state` | Вход | 3 | state_code controller. |
-| `policy_ready` | Вход | 1 | policy_req_ready фасада, включая обслуживание и cfg_valid. |
+| `tx_busy` | Вход | 1 | Общая занятость тракта от `tdl_tx_top`, включая обслуживание политики. |
 | `cnt_total_words`, `cnt_key_frames`, `cnt_raw_frames`, `cnt_sync_frames`, `cnt_bf_filtered` | Вход | По 32 | Выходы stats. |
 | `fifo_full_event`, `aging_event`, `high_hit_rate`, `spi_addr_err` | Вход | По 1 | События и условие от stats. |
 | `tx_en`, `bypass_en` | Выход | По 1 | CTRL_REG.tx_en/bypass_en.value. |
@@ -46,11 +44,10 @@
 После первого извлечения слова настройки `BF_EN`, `CU_DISABLE`, `AGING_DISABLE` и `AGING_PERIOD` меняют в покое по следующей последовательности.
 
 1. Остановить источник AXI-Stream и сохранить `TX_EN=1`, чтобы обработать накопленные слова.
-2. Дождаться `IN_FIFO_EMPTY=1` и `FSM_STATE=IDLE` в одном чтении `STATUS_REG`.
-3. Подождать `TINYLFU_IDLE_WAIT_CYCLES = 518` периодов `clk` от завершения чтения. За это время политика заканчивает обслуживание последнего подтверждённого слова.
-4. Снять `TX_EN`, записать все необходимые поля, снова выставить `TX_EN` и возобновить источник.
+2. Опросить `STATUS_REG` с таймаутом и дождаться `TX_BUSY=0`. К этому моменту завершены передача по SDR и обслуживание политики.
+3. Снять `TX_EN`, записать все необходимые поля, снова выставить `TX_EN` и возобновить источник.
 
-Мост передаёт значения CSR сразу. Контроллер сохраняет `policy_cfg` на `word_take`. Значение `policy_ready` характеризует в том числе инициализацию и обслуживание политики. После фиксации алгоритма диагностическое условие RTL требует при изменении полей одновременно `TX_EN=0`, `fifo_empty=1`, `controller_busy=0` и `policy_ready=1`. Смена периода начинает новый отсчёт с первого слова с новым значением.
+Мост передаёт значения CSR сразу. Контроллер сохраняет `policy_cfg` на `word_take`. После фиксации алгоритма assertion проверяет `TX_EN=0` и `TX_BUSY=0` при изменении параметров TinyLFU. Смена периода начинает новый отсчёт с первого слова с новым значением.
 
 ### Изменение делителя SDR
 
@@ -61,8 +58,8 @@
 | Группа | Подключение |
 | --- | --- |
 | STATUS_REG.in_fifo_empty/full.next | fifo_empty/fifo_full. |
-| STATUS_REG.fsm_state.next | controller_state. |
-| STATUS_REG.config_pending/flush_busy/reset_busy.next | 0 в базовой версии после начальной инициализации. |
+| STATUS_REG.tx_busy.next | tx_busy. |
+| STATUS_REG.flush_busy/reset_busy.next | 0 в базовой версии после начальной инициализации. |
 | CNT_*.val.next | Соответствующие значения cnt_* от stats. |
 | INT_STATUS_REG | События подаются на `hwset` соответствующих IRQ. |
 | I2C_STATUS_REG | Все поля 0. |
@@ -75,6 +72,6 @@
 - [Исходный код](../../../rtl/transmitter/tdl_tx_reg_bridge.sv).
 - [Архитектура передатчика](tdl_tx_top.md).
 - [tx_regs](tx_regs.md) описывает `hwif_in`, `hwif_out` и W1C.
-- [tdl_tx_pkg](tdl_tx_pkg.md) определяет раскладку `policy_cfg` и длительность выдержки.
+- [tdl_tx_pkg](tdl_tx_pkg.md) определяет раскладку `policy_cfg`.
 - [tdl_tx_policy](tdl_tx_policy.md) проверяет допустимость конфигурации перед запросом.
 - [Спецификация TDL](../../spec.md), §6.1.1.

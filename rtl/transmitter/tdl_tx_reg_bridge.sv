@@ -10,9 +10,7 @@ module tdl_tx_reg_bridge (
     input  logic                      word_take,
     input  logic                      fifo_empty,
     input  logic                      fifo_full,
-    input  logic                      controller_busy,
-    input  logic [2:0]                controller_state,
-    input  logic                      policy_ready,
+    input  logic                      tx_busy,
 
     input  logic [31:0]               cnt_total_words,
     input  logic [31:0]               cnt_key_frames,
@@ -71,8 +69,7 @@ module tdl_tx_reg_bridge (
     always_comb begin
         hwif_in.STATUS_REG.in_fifo_empty.next   = fifo_empty;
         hwif_in.STATUS_REG.in_fifo_full.next    = fifo_full;
-        hwif_in.STATUS_REG.fsm_state.next       = controller_state;
-        hwif_in.STATUS_REG.config_pending.next = 1'b0;
+        hwif_in.STATUS_REG.tx_busy.next         = tx_busy;
         hwif_in.STATUS_REG.flush_busy.next     = 1'b0;
         hwif_in.STATUS_REG.reset_busy.next     = 1'b0;
 
@@ -107,7 +104,7 @@ module tdl_tx_reg_bridge (
 
     runtime_config_changed_in_idle: assert property (@(posedge clk) disable iff (!rst_n)
         config_locked && $changed({cfg.aging_period, cfg.bf_en, cfg.aging_disable, cfg.cu_disable})
-        |-> !tx_en && fifo_empty && !controller_busy && policy_ready)
+        |-> !tx_en && !tx_busy)
         else $error("tdl_tx_reg_bridge policy settings changed outside the idle TX configuration window");
 `endif
 

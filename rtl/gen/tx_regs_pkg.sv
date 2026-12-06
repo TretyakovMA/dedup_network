@@ -17,7 +17,7 @@ package tx_regs_pkg;
 
     typedef struct {
         logic next;
-    } tx_regs__status_reg_t__config_pending__in_t;
+    } tx_regs__status_reg_t__tx_busy__in_t;
 
     typedef struct {
         logic next;
@@ -28,16 +28,11 @@ package tx_regs_pkg;
     } tx_regs__status_reg_t__reset_busy__in_t;
 
     typedef struct {
-        logic [2:0] next;
-    } tx_regs__status_reg_t__fsm_state__in_t;
-
-    typedef struct {
         tx_regs__status_reg_t__in_fifo_empty__in_t in_fifo_empty;
         tx_regs__status_reg_t__in_fifo_full__in_t in_fifo_full;
-        tx_regs__status_reg_t__config_pending__in_t config_pending;
+        tx_regs__status_reg_t__tx_busy__in_t tx_busy;
         tx_regs__status_reg_t__flush_busy__in_t flush_busy;
         tx_regs__status_reg_t__reset_busy__in_t reset_busy;
-        tx_regs__status_reg_t__fsm_state__in_t fsm_state;
     } tx_regs__status_reg_t__in_t;
 
     typedef struct {

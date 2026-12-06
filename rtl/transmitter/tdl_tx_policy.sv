@@ -25,6 +25,7 @@ module tdl_tx_policy #(
     output logic [KEY_WIDTH-1:0] policy_key,
     output logic                 policy_bf_filtered,
     input  logic                 policy_commit,
+    output logic                 policy_busy,
     output logic                 aging_done
 );
     import tdl_tx_pkg::*;
@@ -98,6 +99,7 @@ module tdl_tx_policy #(
     end
 
     // The owner remains latched throughout post-commit TinyLFU maintenance.
+    assign policy_busy = state != ST_IDLE;
     assign aging_done = rst_n && owner_q == POLICY_TINYLFU && tiny_aging_done;
 
     always_ff @(posedge clk or negedge rst_n) begin

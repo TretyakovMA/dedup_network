@@ -230,7 +230,7 @@ addrmap tx_regs {
      * ------------------------------------------------------------------------- */
     reg status_reg_t {
         name = "Status Register";
-        desc = "Флаги состояния FIFO и FSM передатчика";
+        desc = "Состояние входного FIFO и занятость передатчика";
 
         field {
             name  = "IN_FIFO_EMPTY";
@@ -249,12 +249,12 @@ addrmap tx_regs {
         } in_fifo_full[1:1];
 
         field {
-            name  = "CONFIG_PENDING";
-            desc  = "Наличие несинхронизированной конфигурации в STAGED_REG";
-            sw    = r; 
+            name  = "TX_BUSY";
+            desc  = "1 — в тракте остаются принятые данные или продолжается их обслуживание политикой. 0 — все принятые данные переданы по SDR и обслуживание завершено.";
+            sw    = r;
             hw    = w;
             reset = 1'b0;
-        } config_pending[2:2];
+        } tx_busy[2:2];
 
         field {
             name  = "FLUSH_BUSY";
@@ -271,14 +271,6 @@ addrmap tx_regs {
             hw    = w;
             reset = 1'b0;
         } reset_busy[4:4];
-
-        field {
-            name  = "FSM_STATE";
-            desc  = "Текущий код состояния FSM кодера";
-            sw    = r; 
-            hw    = w;
-            reset = 3'b000;
-        } fsm_state[7:5];
     };
     status_reg_t STATUS_REG @ 0x07;
 

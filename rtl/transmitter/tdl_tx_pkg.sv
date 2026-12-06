@@ -2,9 +2,6 @@
 `define TDL_TX_PKG
 // Общие типы кадров и политик, формат снимка конфигурации и выдержка TinyLFU.
 package tdl_tx_pkg;
-    // Software wait after observing both IN_FIFO_EMPTY and controller IDLE.
-    localparam int TINYLFU_IDLE_WAIT_CYCLES = 518;
-
     // Двухбитные типы дескрипторов. Байты заголовков выбирает сериализатор.
     typedef enum logic [1:0] {
         FRAME_RAW  = 2'b00,

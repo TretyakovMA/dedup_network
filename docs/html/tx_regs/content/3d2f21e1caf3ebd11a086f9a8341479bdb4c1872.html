@@ -10,12 +10,12 @@
     <dt>Base Offset:</dt><dd class="address">0x7</dd>
     <dt>Size:</dt><dd class="address">0x1</dd>
     
-    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/main/rdl\tx_regs.rdl#L231" target="_blank">tx_regs.rdl</a></dd>
+    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/tx/rdl\tx_regs.rdl#L231" target="_blank">tx_regs.rdl</a></dd>
     
 </dl>
 <h2>Description</h2>
 <div id="_Content.desc">
-<p>Флаги состояния FIFO и FSM передатчика</p>
+<p>Состояние входного FIFO и занятость передатчика</p>
 </div>
 
 <h2>Contents</h2>
@@ -29,26 +29,15 @@
         <th>Name</th>
         <th></th>
     </tr>
-    <tr id="fsm_state">
-        <td>[7:5]</td>
-        <td><a href="#fsm_state.desc">fsm_state</a></td>
-        <td>
-            <span title='Read-only'>r</span></td>
-        <td>0x0
-        </td>
-        <td>
-            <input id="_FieldValueTesterfsm_state" class="field-value-tester"
-                type="text" autocomplete="off"
-                data-name="fsm_state" oninput="onDecodedFieldInput(this)"/>
-        </td>
-        <td>FSM_STATE</td>
-        <td>
-            <button type="button" id="_RadixButtonfsm_state" class="radix-button"
-                title="Switch radix" aria-label="Switch radix"
-                data-name="fsm_state" onclick="onRadixSwitch(this)">H</button>
-            <a class="headerlink" href="#fsm_state" title="Permalink to this row"></a>
-        </td>
-    </tr>
+    <tr class="reserved-field">
+    <td>[7:5]</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    <td></td>
+    <td>-</td>
+    <td></td>
+</tr>
     <tr id="reset_busy">
         <td>[4]</td>
         <td><a href="#reset_busy.desc">reset_busy</a></td>
@@ -89,24 +78,24 @@
             <a class="headerlink" href="#flush_busy" title="Permalink to this row"></a>
         </td>
     </tr>
-    <tr id="config_pending">
+    <tr id="tx_busy">
         <td>[2]</td>
-        <td><a href="#config_pending.desc">config_pending</a></td>
+        <td><a href="#tx_busy.desc">tx_busy</a></td>
         <td>
             <span title='Read-only'>r</span></td>
         <td>0x0
         </td>
         <td>
-            <input id="_FieldValueTesterconfig_pending" class="field-value-tester"
+            <input id="_FieldValueTestertx_busy" class="field-value-tester"
                 type="text" autocomplete="off"
-                data-name="config_pending" oninput="onDecodedFieldInput(this)"/>
+                data-name="tx_busy" oninput="onDecodedFieldInput(this)"/>
         </td>
-        <td>CONFIG_PENDING</td>
+        <td>TX_BUSY</td>
         <td>
-            <button type="button" id="_RadixButtonconfig_pending" class="radix-button"
+            <button type="button" id="_RadixButtontx_busy" class="radix-button"
                 title="Switch radix" aria-label="Switch radix"
-                data-name="config_pending" onclick="onRadixSwitch(this)">H</button>
-            <a class="headerlink" href="#config_pending" title="Permalink to this row"></a>
+                data-name="tx_busy" onclick="onRadixSwitch(this)">H</button>
+            <a class="headerlink" href="#tx_busy" title="Permalink to this row"></a>
         </td>
     </tr>
     <tr id="in_fifo_full">
@@ -159,13 +148,6 @@
 </p>
 <hr/><h2>Field Descriptions</h2>
 
-<h3 id="fsm_state.desc">fsm_state - FSM_STATE
-    <a class="headerlink" href="#fsm_state.desc" title="Permalink to this headline"></a>
-</h3>
-<div id="_Content.fsm_state.desc">
-<p>Текущий код состояния FSM кодера</p>
-</div>
-
 <h3 id="reset_busy.desc">reset_busy - RESET_BUSY
     <a class="headerlink" href="#reset_busy.desc" title="Permalink to this headline"></a>
 </h3>
@@ -180,11 +162,11 @@
 <p>Флаг выполнения сброса словаря и отправки 0xE4</p>
 </div>
 
-<h3 id="config_pending.desc">config_pending - CONFIG_PENDING
-    <a class="headerlink" href="#config_pending.desc" title="Permalink to this headline"></a>
+<h3 id="tx_busy.desc">tx_busy - TX_BUSY
+    <a class="headerlink" href="#tx_busy.desc" title="Permalink to this headline"></a>
 </h3>
-<div id="_Content.config_pending.desc">
-<p>Наличие несинхронизированной конфигурации в STAGED_REG</p>
+<div id="_Content.tx_busy.desc">
+<p>1 — в тракте остаются принятые данные или продолжается их обслуживание политикой. 0 — все принятые данные переданы по SDR и обслуживание завершено.</p>
 </div>
 
 <h3 id="in_fifo_full.desc">in_fifo_full - IN_FIFO_FULL

@@ -2149,10 +2149,9 @@ module tx_regs (
         if(rd_mux_addr == 6'h7) begin
             readback_data_var[0] = hwif_in.STATUS_REG.in_fifo_empty.next;
             readback_data_var[1] = hwif_in.STATUS_REG.in_fifo_full.next;
-            readback_data_var[2] = hwif_in.STATUS_REG.config_pending.next;
+            readback_data_var[2] = hwif_in.STATUS_REG.tx_busy.next;
             readback_data_var[3] = hwif_in.STATUS_REG.flush_busy.next;
             readback_data_var[4] = hwif_in.STATUS_REG.reset_busy.next;
-            readback_data_var[7:5] = hwif_in.STATUS_REG.fsm_state.next;
         end
         if(rd_mux_addr == 6'h8) begin
             readback_data_var[0] = field_storage.INT_ENABLE_REG.fifo_overflow.value;

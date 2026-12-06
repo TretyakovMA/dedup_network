@@ -46,7 +46,7 @@ module tdl_tx_top #(
     logic                  axis_accept;
     logic                  backend_ready;
     logic                  controller_busy;
-    logic [2:0]            controller_state;
+    logic                  tx_busy;
 
     // Поиск и обновление словаря.
     logic                  lookup_req_valid;
@@ -76,6 +76,7 @@ module tdl_tx_top #(
     logic [KEY_WIDTH-1:0]  policy_key;
     logic                  policy_bf_filtered;
     logic                  policy_commit;
+    logic                  policy_busy;
     logic                  aging_done;
     logic                  bf_filtered_event;
 
@@ -90,6 +91,7 @@ module tdl_tx_top #(
     logic [1:0]            sdr_desc_type;
     logic [7:0]            sdr_desc_key;
     logic [DATA_WIDTH-1:0] sdr_desc_data;
+    logic                  serializer_busy;
     logic                  frame_done;
     logic [1:0]            frame_done_type;
 
@@ -108,6 +110,7 @@ module tdl_tx_top #(
     assign axis_accept   = rst_n && s_axis_tvalid && s_axis_tready;
     // При дедупликации новый захват ждёт готовности поиска и политики. Bypass обходит это условие.
     assign backend_ready = lookup_req_ready && policy_req_ready;
+    assign tx_busy = !fifo_empty || controller_busy || policy_busy || sdr_desc_valid || serializer_busy;
 
     axis_input_fifo #(
         .WIDTH(DATA_WIDTH),
@@ -135,7 +138,7 @@ module tdl_tx_top #(
         .policy_cfg         (policy_cfg),
         .backend_ready      (backend_ready),
         .busy               (controller_busy),
-        .state_code         (controller_state),
+        .state_code         (),
         .fifo_empty         (fifo_empty),
         .fifo_rdata         (fifo_r_data),
         .fifo_rd_en         (fifo_r_en),
@@ -217,6 +220,7 @@ module tdl_tx_top #(
         .policy_key         (policy_key),
         .policy_bf_filtered (policy_bf_filtered),
         .policy_commit      (policy_commit),
+        .policy_busy        (policy_busy),
         .aging_done         (aging_done)
     );
 
@@ -246,7 +250,7 @@ module tdl_tx_top #(
         .rst_n           (rst_n),
         .tx_en           (tx_en),
         .sdr_clk_div     (sdr_clk_div),
-        .busy            (),
+        .busy            (serializer_busy),
         .frame_done      (frame_done),
         .frame_done_type (frame_done_type),
         .desc_valid      (sdr_desc_valid),
@@ -289,9 +293,7 @@ module tdl_tx_top #(
         .word_take        (fifo_r_en),
         .fifo_empty       (fifo_empty),
         .fifo_full        (fifo_full),
-        .controller_busy  (controller_busy),
-        .controller_state (controller_state),
-        .policy_ready     (policy_req_ready),
+        .tx_busy          (tx_busy),
         .cnt_total_words  (cnt_total_words),
         .cnt_key_frames   (cnt_key_frames),
         .cnt_raw_frames   (cnt_raw_frames),
