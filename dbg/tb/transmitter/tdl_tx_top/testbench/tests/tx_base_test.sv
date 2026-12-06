@@ -7,14 +7,14 @@ class tx_base_test extends uvm_test;
         super.new(name, parent);
     endfunction: new
 
-    tx_config      cfg;
-    tx_env         env;
+    tx_config            cfg;
+    tx_env               env;
 
     custom_report_server my_server;
 
-    start_clock_seq start_clk_seq;
-    reset_seq       rst_seq;
-    tx_config_seq   cfg_seq;
+    start_clock_seq      start_clk_seq;
+    reset_seq            rst_seq;
+    tx_config_seq        cfg_seq;
 
     virtual function void build_phase(uvm_phase phase);
         super.build_phase(phase);
@@ -76,7 +76,7 @@ class tx_base_test extends uvm_test;
 
     virtual task main_phase(uvm_phase phase);
         super.main_phase(phase);
-        phase.phase_done.set_drain_time(this, 500);
+        phase.phase_done.set_drain_time(this, cfg.get_sdr_period());
     endtask: main_phase
 
     virtual function void report_phase(uvm_phase phase);

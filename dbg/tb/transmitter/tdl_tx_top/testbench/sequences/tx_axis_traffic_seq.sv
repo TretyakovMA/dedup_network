@@ -25,8 +25,9 @@ class tx_axis_traffic_seq extends tx_base_seq;
                 payloads_size, payload_pick_pct))
 
         payloads = new[payloads_size];
-        foreach (payloads[i])
+        foreach (payloads[i]) begin
             payloads[i] = $urandom();
+        end
     endtask: pre_body
 
     function bit [31:0] get_next_word();
@@ -40,8 +41,9 @@ class tx_axis_traffic_seq extends tx_base_seq;
         axis_transaction axis_item;
 
         for (int unsigned word_index = 0; word_index < words_per_burst; word_index++) begin
-            if (word_index > 0 && inter_word_gap_clk_cycles != 0)
+            if (word_index > 0 && inter_word_gap_clk_cycles != 0) begin
                 #(inter_word_gap_clk_cycles * cfg.get_clk_period());
+            end
 
             axis_item = axis_transaction::type_id::create("axis_item");
             start_item(axis_item);
@@ -57,11 +59,16 @@ class tx_axis_traffic_seq extends tx_base_seq;
         for (int unsigned burst = 0; burst < num_bursts; burst++) begin
             send_burst();
 
-            if (wait_idle_between_bursts)
+            if (wait_idle_between_bursts) begin
                 wait_for_idle();
+            end
 
-            // Keep the post-burst settling delay after the final burst as well.
+            // Ожидание между пакетами в SDR
             #(inter_burst_gap_sdr_cycles * cfg.get_sdr_period());
+        end
+        // В конце последовательности дожидаемся idle в любом случае
+        if(!wait_idle_between_bursts) begin
+            wait_for_idle();
         end
     endtask: body
 endclass

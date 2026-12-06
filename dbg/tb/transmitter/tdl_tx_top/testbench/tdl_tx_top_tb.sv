@@ -3,10 +3,6 @@
 `timescale 1ns/1ns
 module tdl_tx_top_tb;
     localparam int DATA_WIDTH  = 32;
-    localparam int FIFO_DEPTH  = 16;
-    localparam int CLK_PERIOD  = 10;
-    localparam int RESET_TIME  = 40;
-
 
     import uvm_pkg::*;
     `include "uvm_macros.svh"
@@ -24,7 +20,7 @@ module tdl_tx_top_tb;
 
     tdl_tx_top #(
         .DATA_WIDTH(DATA_WIDTH),
-        .FIFO_DEPTH(FIFO_DEPTH),
+        .FIFO_DEPTH(TX_INPUT_FIFO_DEPTH),
         .DICT_SIZE (TX_DICT_SIZE)
     ) dut (
         .clk   (clk_if.clk),

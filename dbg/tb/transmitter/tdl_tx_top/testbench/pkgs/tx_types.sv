@@ -8,6 +8,7 @@ typedef struct packed {
     logic [7:0]  cms2;
 } tx_hashes_t;
 
-localparam int TX_DICT_SIZE = 256;
+localparam int TX_DICT_SIZE        = 256;
+localparam int TX_INPUT_FIFO_DEPTH = 16;
 
 `endif

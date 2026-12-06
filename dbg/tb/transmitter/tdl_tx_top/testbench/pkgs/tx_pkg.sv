@@ -65,11 +65,6 @@ package tx_pkg;
     `include "tests/tx_base_test.sv"
     `include "tests/tx_reg_hw_reset_test.sv"
     `include "tests/tx_reg_bit_bash_test.sv"
-    `include "tests/tx_bypass_test.sv"
-    `include "tests/tx_dedup_base_test.sv"
-    `include "tests/tx_tinylfu_test.sv"
-    `include "tests/tx_slru_test.sv"
-    `include "tests/tx_clock_test.sv"
-    `include "tests/tx_lfu_test.sv"
+    `include "tests/tx_traffic_test.sv"
 endpackage
 `endif
