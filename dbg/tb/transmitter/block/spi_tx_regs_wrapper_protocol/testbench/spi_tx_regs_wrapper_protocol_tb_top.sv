@@ -35,7 +35,7 @@ module spi_tx_regs_wrapper_protocol_tb_top;
         hwif_in = '{default: '0};
         hwif_in.STATUS_REG.in_fifo_empty.next = live_status[0];
         hwif_in.STATUS_REG.in_fifo_full.next  = live_status[1];
-        hwif_in.STATUS_REG.fsm_state.next      = live_status[7:5];
+        hwif_in.STATUS_REG.tx_busy.next       = live_status[2];
         hwif_in.INT_STATUS_REG.spi_addr_err.hwset = addr_error;
     end
 
@@ -119,16 +119,16 @@ module spi_tx_regs_wrapper_protocol_tb_top;
         expect_counts(4, 1);
         expect_read(6'h09, 8'h10, 7ns);
 
-        live_status = 8'ha1;
+        live_status = 8'h05;
         select_slave(19ns);
         transfer_byte(8'h0f, response);
         transfer_bit(0, response[7]);
-        live_status = 8'h42;
+        live_status = 8'h02;
         for (int bit_index = 6; bit_index >= 0; bit_index--)
             transfer_bit(0, response[bit_index]);
         deselect_slave();
-        if (response !== 8'ha1) $fatal(1, "MISO byte changed during read: %02h", response);
-        expect_read(6'h07, 8'h42, 7ns);
+        if (response !== 8'h05) $fatal(1, "MISO byte changed during read: %02h", response);
+        expect_read(6'h07, 8'h02, 7ns);
         expect_counts(7, 1);
 
         test_passed = 1;

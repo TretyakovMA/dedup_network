@@ -3,7 +3,6 @@ module tdl_tx_reg_bridge_tb_top;
     timeprecision 1ps;
 
     import tx_regs_pkg::*;
-    import tdl_tx_pkg::TINYLFU_IDLE_WAIT_CYCLES;
 
     localparam time CLK_PERIOD = 20ns;
     typedef logic [TX_REGS_MIN_ADDR_WIDTH-1:0] addr_t;
@@ -20,8 +19,7 @@ module tdl_tx_reg_bridge_tb_top;
     addr_t cpu_addr;
     logic [7:0] cpu_wr_data, cpu_rd_data;
 
-    logic word_take, fifo_empty, fifo_full, controller_busy, policy_ready;
-    logic [2:0] controller_state;
+    logic word_take, fifo_empty, fifo_full, tx_busy;
     logic [31:0] cnt_total_words, cnt_key_frames, cnt_raw_frames, cnt_sync_frames, cnt_bf_filtered;
     logic fifo_full_event, aging_event, high_hit_rate, spi_addr_err;
     logic tx_en, bypass_en;
@@ -59,9 +57,7 @@ module tdl_tx_reg_bridge_tb_top;
         .word_take      (word_take),
         .fifo_empty     (fifo_empty),
         .fifo_full      (fifo_full),
-        .controller_busy(controller_busy),
-        .controller_state(controller_state),
-        .policy_ready   (policy_ready),
+        .tx_busy        (tx_busy),
         .cnt_total_words(cnt_total_words),
         .cnt_key_frames (cnt_key_frames),
         .cnt_raw_frames (cnt_raw_frames),
@@ -89,9 +85,8 @@ module tdl_tx_reg_bridge_tb_top;
         @(negedge clk);
         rst_n = 1'b0;
         {cpu_req, cpu_wr, cpu_addr, cpu_wr_data} = '0;
-        {word_take, fifo_full, controller_busy, controller_state} = '0;
+        {word_take, fifo_full, tx_busy} = '0;
         fifo_empty = 1'b1;
-        policy_ready = 1'b1;
         {cnt_total_words, cnt_key_frames, cnt_raw_frames, cnt_sync_frames, cnt_bf_filtered} = '0;
         {fifo_full_event, aging_event, high_hit_rate, spi_addr_err} = '0;
         tick();
@@ -177,7 +172,6 @@ module tdl_tx_reg_bridge_tb_top;
         expect_settings("settings before first Bypass word", 32'h1234_1216, 16'habcd, 8'h6e, 2'b11);
 
         @(negedge clk);
-        policy_ready = 1'b0;
         word_take = 1'b1;
         tick();
         word_take = 1'b0;
@@ -190,8 +184,6 @@ module tdl_tx_reg_bridge_tb_top;
         expect_settings("first Bypass pop locked algorithm and quota", 32'h1234_1216,
                         16'habcd, 8'h6e, 2'b11);
 
-        @(negedge clk);
-        policy_ready = 1'b1;
         write_csr(CTRL, 8'h00);
         write_csr(AGING_LO, 8'h78);
         expect_settings("low aging byte while paused", 32'h1278_1216, 16'habcd, 8'h6e, 2'b00);
@@ -229,15 +221,13 @@ module tdl_tx_reg_bridge_tb_top;
         @(negedge clk);
         fifo_empty       = 1'b0;
         fifo_full        = 1'b1;
-        controller_busy  = 1'b1;
-        controller_state = 3'd5;
-        policy_ready     = 1'b0;
+        tx_busy          = 1'b1;
         cnt_total_words  = 32'h0123_4567;
         cnt_key_frames   = 32'h1020_3040;
         cnt_raw_frames   = 32'h8765_4321;
         cnt_sync_frames  = 32'h1234_abcd;
         cnt_bf_filtered  = 32'hffff_ffff;
-        expect_csr(STATUS, 8'ha2);
+        expect_csr(STATUS, 8'h06);
         expect_counter(6'h0c, 32'h0123_4567);
         expect_counter(6'h10, 32'h1020_3040);
         expect_counter(6'h14, 32'h8765_4321);
@@ -248,9 +238,11 @@ module tdl_tx_reg_bridge_tb_top;
         @(negedge clk);
         fifo_empty       = 1'b1;
         fifo_full        = 1'b0;
-        controller_busy  = 1'b0;
-        controller_state = '0;
-        expect_csr(STATUS, 8'h01); // Backend still busy, reserved CONFIG_PENDING stays zero.
+        expect_csr(STATUS, 8'h05); // Input FIFO empty while pending work keeps TX_BUSY set.
+
+        @(negedge clk);
+        tx_busy = 1'b0;
+        expect_csr(STATUS, 8'h01);
 
         expect_csr(INT_STATUS, 8'h00);
         pulse_irq(4'b1000);
@@ -296,13 +288,12 @@ module tdl_tx_reg_bridge_tb_top;
         expect_counter(6'h0c, 32'habcd_0000);
     endtask
 
-    task automatic wait_for_input_drain(input int max_polls, output bit drained);
+    task automatic wait_for_idle(input int max_polls, output bit drained);
         logic [7:0] status;
         drained = 0;
         repeat (max_polls) begin
             read_csr(STATUS, status);
-            // IN_FIFO_EMPTY and FSM_STATE=IDLE must come from the same CSR read.
-            if ((status & 8'he1) === 8'h01) begin
+            if (status[2] === 1'b0) begin
                 drained = 1;
                 return;
             end
@@ -321,31 +312,22 @@ module tdl_tx_reg_bridge_tb_top;
         word_take = 0;
         // Model the final pop after the source has stopped feeding the FIFO.
         fifo_empty = 1;
-        controller_busy = 1;
-        controller_state = 3'd5;
-        policy_ready = 0;
+        tx_busy = 1;
 
-        wait_for_input_drain(3, drained);
+        wait_for_idle(3, drained);
         if (drained || tx_en !== 1'b1 || policy_cfg !== 32'h0400_4010)
             $fatal(1, "Drain timeout must leave TX_EN and configuration intact");
 
         fork
             begin
                 repeat (4) tick();
-                // Commit releases the controller while maintenance keeps policy busy.
-                controller_busy = 0;
-                controller_state = '0;
-                repeat (TINYLFU_IDLE_WAIT_CYCLES) tick();
-                policy_ready = 1;
+                // Model completion of the last word's policy maintenance.
+                tx_busy = 0;
             end
             begin
-                wait_for_input_drain(8, drained);
-                if (!drained || policy_ready !== 1'b0 || tx_en !== 1'b1)
-                    $fatal(1, "Expected drained status before TinyLFU is ready, with TX still enabled");
-
-                repeat (TINYLFU_IDLE_WAIT_CYCLES) tick();
-                if (policy_ready !== 1'b1 || tx_en !== 1'b1)
-                    $fatal(1, "Timed wait did not reach policy idle while TX is enabled");
+                wait_for_idle(8, drained);
+                if (!drained || tx_en !== 1'b1)
+                    $fatal(1, "Expected TX drained with TX still enabled");
 
                 write_csr(CTRL, 8'h00);
                 write_csr(MODE, 8'h0c);
@@ -357,8 +339,7 @@ module tdl_tx_reg_bridge_tb_top;
                 expect_settings("new TinyLFU settings active", 32'h0102_400c, 16'h0000, 8'h80, 2'b10);
             end
         join
-        $display("PASS TinyLFU reconfiguration after a %0d-cycle wait with TX enabled",
-                 TINYLFU_IDLE_WAIT_CYCLES);
+        $display("PASS TinyLFU reconfiguration after TX_BUSY cleared");
     endtask
 
     initial begin

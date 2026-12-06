@@ -8,9 +8,9 @@ module tdl_tx_policy_test #(
 
     import tdl_tab_hash_pkg::TABLE_SEED;
     import tdl_tab_hash_pkg::mix32;
-    import tdl_tx_pkg::TINYLFU_IDLE_WAIT_CYCLES;
 
     localparam int KEY_WIDTH = $clog2(DICT_SIZE);
+    localparam int MAX_TINYLFU_MAINTENANCE_CYCLES = 518;
     localparam time CLK_PERIOD = 20ns;
     typedef logic [31:0] word_t;
     typedef logic [KEY_WIDTH-1:0] key_t;
@@ -30,7 +30,7 @@ module tdl_tx_policy_test #(
     logic [DICT_SIZE-1:0] valid_bits;
     logic dict_full;
     logic policy_rsp_valid, policy_rsp_ready, policy_admit, policy_bf_filtered;
-    logic policy_commit, aging_done;
+    logic policy_commit, policy_busy, aging_done;
 
     // The model owns the external dictionary and uses sequential software algorithms.
     word_t resident [0:DICT_SIZE-1];
@@ -204,18 +204,20 @@ module tdl_tx_policy_test #(
         end
     endtask
 
-    task automatic wait_for_idle(output int pulses);
+    task automatic wait_for_idle(output int pulses, input bit check_busy = 0);
         int cycles;
         cycles = 0;
         pulses = 0;
         while (policy_req_ready !== 1'b1 && cycles < 550) begin
             if (policy_rsp_valid !== 1'b0)
                 $fatal(1, "N=%0d unexpected response after commit", DICT_SIZE);
+            if (check_busy && policy_busy !== 1'b1)
+                $fatal(1, "N=%0d policy_busy cleared during TinyLFU maintenance", DICT_SIZE);
             if (aging_done === 1'b1) pulses++;
             tick();
             cycles++;
         end
-        if ({policy_req_ready, policy_rsp_valid} !== 2'b10)
+        if ({policy_req_ready, policy_rsp_valid, policy_busy} !== 3'b100)
             $fatal(1, "N=%0d idle timeout", DICT_SIZE);
         if (aging_done === 1'b1) pulses++;
     endtask
@@ -249,7 +251,7 @@ module tdl_tx_policy_test #(
             cms_row1[row] = 0;
         end
         #1ns;
-        if ({policy_req_ready, policy_rsp_valid, aging_done} !== 3'b000)
+        if ({policy_req_ready, policy_rsp_valid, policy_busy, aging_done} !== 4'b0000)
             $fatal(1, "N=%0d outputs active in reset", DICT_SIZE);
         tick();
         @(negedge clk);
@@ -575,7 +577,7 @@ module tdl_tx_policy_test #(
         transact(32'hdead_beef, cfg);
     endtask
 
-    task automatic test_idle_wait_bound();
+    task automatic test_maintenance_busy();
         word_t cfg, word;
         decision_t d;
         bit expect_aging;
@@ -601,19 +603,19 @@ module tdl_tx_policy_test #(
         committed_at = $time;
         policy_commit = 1'b0;
         commit_model(word, cfg, d, expect_aging);
-        if (!expect_aging || policy_req_ready !== 1'b0)
+        if (!expect_aging || policy_req_ready !== 1'b0 || policy_busy !== 1'b1)
             $fatal(1, "Expected TinyLFU maintenance after the final commit");
 
-        wait_for_idle(pulses);
+        wait_for_idle(pulses, 1);
         elapsed_cycles = int'(($time - committed_at) / CLK_PERIOD);
-        if (pulses != 1 || elapsed_cycles > TINYLFU_IDLE_WAIT_CYCLES)
+        if (pulses != 1 || elapsed_cycles > MAX_TINYLFU_MAINTENANCE_CYCLES)
             $fatal(1, "N=%0d: policy became ready after %0d cycles (%0d aging pulses), limit %0d",
-                   DICT_SIZE, elapsed_cycles, pulses, TINYLFU_IDLE_WAIT_CYCLES);
+                   DICT_SIZE, elapsed_cycles, pulses, MAX_TINYLFU_MAINTENANCE_CYCLES);
         check_metadata();
         words_checked[0]++;
         services_checked += pulses;
         $display("PASS DICT_SIZE=%0d: TinyLFU ready %0d cycles after commit, limit %0d",
-                 DICT_SIZE, elapsed_cycles, TINYLFU_IDLE_WAIT_CYCLES);
+                 DICT_SIZE, elapsed_cycles, MAX_TINYLFU_MAINTENANCE_CYCLES);
     endtask
 
     initial begin
@@ -624,7 +626,7 @@ module tdl_tx_policy_test #(
         for (int algo = 0; algo < 4; algo++) test_mode(algo, 1);
         if (DICT_SIZE > 2) test_mode(1, DICT_SIZE-1);
         test_resets();
-        test_idle_wait_bound();
+        test_maintenance_busy();
         $display("PASS DICT_SIZE=%0d commits Tiny/SLRU/Clock/LFU=%0d/%0d/%0d/%0d services=%0d",
                  DICT_SIZE, words_checked[0], words_checked[1], words_checked[2], words_checked[3],
                  services_checked);

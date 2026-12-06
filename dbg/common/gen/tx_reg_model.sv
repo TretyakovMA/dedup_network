@@ -139,10 +139,9 @@ package tx_reg_model;
     class tx_regs__status_reg_t extends uvm_reg;
         rand uvm_reg_field in_fifo_empty;
         rand uvm_reg_field in_fifo_full;
-        rand uvm_reg_field config_pending;
+        rand uvm_reg_field tx_busy;
         rand uvm_reg_field flush_busy;
         rand uvm_reg_field reset_busy;
-        rand uvm_reg_field fsm_state;
 
         function new(string name = "tx_regs__status_reg_t");
             super.new(name, 8, UVM_NO_COVERAGE);
@@ -153,14 +152,12 @@ package tx_reg_model;
             this.in_fifo_empty.configure(this, 1, 0, "RO", 1, 'h0, 1, 1, 0);
             this.in_fifo_full = new("in_fifo_full");
             this.in_fifo_full.configure(this, 1, 1, "RO", 1, 'h0, 1, 1, 0);
-            this.config_pending = new("config_pending");
-            this.config_pending.configure(this, 1, 2, "RO", 1, 'h0, 1, 1, 0);
+            this.tx_busy = new("tx_busy");
+            this.tx_busy.configure(this, 1, 2, "RO", 1, 'h0, 1, 1, 0);
             this.flush_busy = new("flush_busy");
             this.flush_busy.configure(this, 1, 3, "RO", 1, 'h0, 1, 1, 0);
             this.reset_busy = new("reset_busy");
             this.reset_busy.configure(this, 1, 4, "RO", 1, 'h0, 1, 1, 0);
-            this.fsm_state = new("fsm_state");
-            this.fsm_state.configure(this, 3, 5, "RO", 1, 'h0, 1, 1, 0);
         endfunction : build
     endclass : tx_regs__status_reg_t
 
