@@ -46,6 +46,7 @@ module tdl_tx_serializer #(
     logic [2:0]            bit_index_q;
     logic [7:0]            current_byte;
     logic [7:0]            next_byte;
+    logic                  frame_end;
     logic                  desc_accept;
     logic                  desc_is_valid;
     logic                  timing_active;
@@ -96,8 +97,9 @@ module tdl_tx_serializer #(
         end
     endfunction
 
-    // Свободный сериализатор может принять дескриптор и ждать разрешения линии.
-    assign desc_ready = rst_n && tx_en && (state == ST_IDLE);
+    // Активный дескриптор можно заменить на заключительном спаде SDR clock.
+    assign frame_end = (state == ST_LAST_HIGH) && fall_ce;
+    assign desc_ready = rst_n && tx_en && ((state == ST_IDLE) || frame_end);
     assign desc_accept = desc_valid && desc_ready;
     assign busy = (state != ST_IDLE);
 
@@ -157,7 +159,12 @@ module tdl_tx_serializer #(
             frame_done <= 1'b0;
 
             case (state)
-                ST_IDLE: begin
+                ST_IDLE, ST_LAST_HIGH: begin
+                    if (frame_end) begin
+                        frame_done      <= 1'b1;
+                        frame_done_type <= type_q;
+                    end
+
                     if (desc_accept) begin
                         if (desc_is_valid) begin
                             type_q       <= desc_type;
@@ -182,6 +189,9 @@ module tdl_tx_serializer #(
                             state <= ST_ERROR;
                         end
                     end
+                    else if (frame_end) begin
+                        state <= ST_IDLE;
+                    end
                 end
 
                 ST_ACTIVE: begin
@@ -201,15 +211,6 @@ module tdl_tx_serializer #(
                             bit_index_q <= bit_index_q - 3'd1;
                             sdr_data    <= current_byte[bit_index_q - 3'd1];
                         end
-                    end
-                end
-
-                ST_LAST_HIGH: begin
-                    if (fall_ce) begin
-                        state           <= ST_IDLE;
-                        // Кадр завершён только после последнего спада. Тип сохраняется для статистики.
-                        frame_done      <= 1'b1;
-                        frame_done_type <= type_q;
                     end
                 end
 
