@@ -1,0 +1,178 @@
+/*
+* Deduplicator RX Global Register Map (SystemRDL 2.0 Specification)
+* Module: tdl_rx_top
+* CPU Interface: passthrough (32-bit, Byte Addressing)
+*/
+
+addrmap rx_global_regs #(longint unsigned NUM_CHANNELS = 4) {
+    name = "TDL RX Global Registers";
+    littleendian;
+
+    default regwidth    = 32;
+    default accesswidth = 32;
+
+    field irq_status_t {
+        sw         = rw;
+        hw         = r;
+        hwset;
+        precedence = hw;
+        onwrite    = woclr;
+        reset      = 1'b0;
+    };
+
+    /* -------------------------------------------------------------------------
+     * 0x00 - RX_GLOBAL_CTRL (Global Control Register)
+     * ------------------------------------------------------------------------- */
+    reg {
+        desc = "Глобальное управление RX и MSI. Биты команд сброса зарезервированы.";
+
+        field {
+            desc  = "Глобальное разрешение приёма данных. 1 = приём разрешён, 0 = приём остановлен.";
+            sw    = rw;
+            hw    = r;
+            reset = 1'b0;
+        } rx_en[0:0];
+
+        field {
+            desc  = "Глобальное разрешение отправки уведомлений MSI.";
+            sw    = rw;
+            hw    = r;
+            reset = 1'b0;
+        } msi_en[3:3];
+    } RX_GLOBAL_CTRL @ 0x00;
+
+    /* -------------------------------------------------------------------------
+     * 0x04 - RX_GLOBAL_STATUS (Global Status Register) - Read Only
+     * ------------------------------------------------------------------------- */
+    reg {
+        desc = "Сводный статус приёмника. Статус CRC зарезервирован.";
+
+        field {
+            desc  = "Хотя бы один канал имеет ожидающее прерывание.";
+            sw    = r;
+            hw    = w;
+            reset = 1'b0;
+        } any_irq_pending[0:0];
+
+        field {
+            desc  = "Хотя бы один канал зафиксировал потерю слова при переполнении FIFO.";
+            sw    = r;
+            hw    = w;
+            reset = 1'b0;
+        } any_fifo_ovf[2:2];
+    } RX_GLOBAL_STATUS @ 0x04;
+
+    /* -------------------------------------------------------------------------
+     * 0x08 - RX_MSI_ADDR (Global MSI Target Address)
+     * ------------------------------------------------------------------------- */
+    reg {
+        desc = "Системный адрес назначения исходящей MSI-записи.";
+
+        field {
+            desc  = "32-битный адрес назначения в запросе WRITE_REQ для уведомления MSI.";
+            sw    = rw;
+            hw    = r;
+            reset = 32'hFEE0_0000;
+        } msi_target_addr[31:0];
+    } RX_MSI_ADDR @ 0x08;
+
+    /* -------------------------------------------------------------------------
+     * 0x0C - RX_INT_ENABLE (Global Interrupt Enable Register)
+     * ------------------------------------------------------------------------- */
+    reg {
+        desc = "Глобальная маска разрешений прерываний.";
+
+        field {
+            desc  = "Разрешение MSI по прерываниям от каналов.";
+            sw    = rw;
+            hw    = r;
+            reset = 1'b0;
+        } any_channel_irq_en[0:0];
+
+        field {
+            desc  = "Разрешение прерывания при ошибке выходного арбитра.";
+            sw    = rw;
+            hw    = r;
+            reset = 1'b0;
+        } arb_error_en[1:1];
+    } RX_INT_ENABLE @ 0x0C;
+
+    /* -------------------------------------------------------------------------
+     * 0x10 - RX_INT_STATUS (Global Interrupt Status Register) - W1C
+     * ------------------------------------------------------------------------- */
+    reg {
+        desc = "Зафиксированные глобальные события. Очистка записью единицы.";
+
+        irq_status_t any_channel_irq_stat[0:0];
+        irq_status_t arb_error_stat[1:1];
+
+        any_channel_irq_stat->desc = "Зафиксировано разрешённое прерывание хотя бы одного канала.";
+        arb_error_stat->desc       = "Зафиксирована ошибка выходного арбитра.";
+    } RX_INT_STATUS @ 0x10;
+
+    /* -------------------------------------------------------------------------
+     * 0x14 - RX_ACTIVE_CH_MASK (Active Channels Mask)
+     * ------------------------------------------------------------------------- */
+    reg {
+        desc = "Маска физических каналов RX. При инициализации разрешены все каналы.";
+
+        field {
+            desc  = "Бит i разрешает каналу i принимать данные и участвовать в выборе выходного арбитра.";
+            sw    = rw;
+            hw    = r;
+            reset = (1 << NUM_CHANNELS) - 1;
+        } ch_enable_mask[NUM_CHANNELS-1:0];
+    } RX_ACTIVE_CH_MASK @ 0x14;
+
+    /* -------------------------------------------------------------------------
+     * 0x18 - RX_ARBITER_CTRL (AXI Arbiter Control Register) - Read Only
+     * ------------------------------------------------------------------------- */
+    reg {
+        desc = "Фиксированный арбитраж round-robin по одному слову на канал.";
+
+        field {
+            desc  = "Код режима выходного арбитра. В базовой версии 00 соответствует строгому round-robin.";
+            sw    = r;
+            hw    = na;
+            reset = 2'b00;
+        } arb_mode[1:0];
+
+        field {
+            desc  = "Максимальное число слов, выдаваемых подряд из одного канала. В базовой версии равно 1.";
+            sw    = r;
+            hw    = na;
+            reset = 4'h1;
+        } burst_limit[5:2];
+    } RX_ARBITER_CTRL @ 0x18;
+
+    /* -------------------------------------------------------------------------
+     * 0x1C - CNT_TOTAL_DECODED (Total Decoded Words Counter) - Read Only
+     * ------------------------------------------------------------------------- */
+    reg {
+        desc = "Суммарное число слов, записанных во все канальные FIFO.";
+
+        field {
+            desc  = "Счётчик увеличивается на число восстановленных слов, записанных в канальные FIFO за такт.";
+            sw    = r;
+            hw    = w;
+            reset = 32'h0000_0000;
+        } value[31:0];
+    } CNT_TOTAL_DECODED @ 0x1C;
+};
+
+/* -----------------------------------------------------------------------------
+ * Общая адресная карта приёмника для HTML-документации
+ * ----------------------------------------------------------------------------- */
+addrmap rx_regs #(longint unsigned NUM_CHANNELS = 4) {
+    name = "TDL RX Register Map";
+
+    rx_global_regs #(.NUM_CHANNELS(NUM_CHANNELS)) GLOBAL @ 0x0000;
+    rx_channel_regs #(.CH_INDEX(0)) CH0 @ 0x0100;
+    rx_channel_regs #(.CH_INDEX(1)) CH1 @ 0x0140;
+    rx_channel_regs #(.CH_INDEX(2)) CH2 @ 0x0180;
+    rx_channel_regs #(.CH_INDEX(3)) CH3 @ 0x01C0;
+
+    CH1->ispresent = NUM_CHANNELS > 1;
+    CH2->ispresent = NUM_CHANNELS > 2;
+    CH3->ispresent = NUM_CHANNELS > 3;
+};
