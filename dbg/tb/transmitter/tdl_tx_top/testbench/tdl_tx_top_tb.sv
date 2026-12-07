@@ -38,7 +38,8 @@ module tdl_tx_top_tb;
         .spi_sclk(spi_if.sclk),
         .spi_cs_n(spi_if.cs_n),
         .spi_mosi(spi_if.mosi),
-        .spi_miso(spi_if.miso)
+        .spi_miso(spi_if.miso),
+        .spi_irq (spi_if.spi_irq)
     );
 
 
@@ -62,6 +63,7 @@ module tdl_tx_top_tb;
         uvm_config_db #(virtual interface spi_interface.driver)::set(null, "uvm_test_top.env.spi_agent_h.driver", "vif", spi_if);
         uvm_config_db #(virtual interface spi_interface.monitor)::set(null, "uvm_test_top.env.spi_agent_h.write_monitor", "vif", spi_if);
         uvm_config_db #(virtual interface spi_interface.monitor)::set(null, "uvm_test_top.env.spi_agent_h.read_monitor", "vif", spi_if);
+        uvm_config_db #(virtual interface spi_interface.irq_monitor)::set(null, "uvm_test_top.env.spi_agent_h.irq_monitor", "vif", spi_if);
 
         uvm_config_db #(virtual interface sdr_interface.monitor)::set(null, "uvm_test_top.env.sdr_agent_h.monitor", "vif", sdr_if);
         uvm_config_db #(virtual interface sdr_interface.driver)::set(null, "uvm_test_top.env.sdr_agent_h.driver", "vif", sdr_if);

@@ -71,6 +71,7 @@ class tx_env extends uvm_env;
         spi_agent_h.write_monitor.ap.connect(scoreboard.ref_model.spi_ap);
         spi_agent_h.read_monitor.req_ap.connect(scoreboard.ref_model.spi_ap);
         spi_agent_h.read_monitor.ap.connect(scoreboard.spi_ap);
+        spi_agent_h.irq_monitor.ap.connect(scoreboard.spi_irq_ap);
         sdr_agent_h.monitor.ap.connect(scoreboard.sdr_ap);
     endfunction: connect_phase
 endclass

@@ -50,7 +50,7 @@ class tx_traffic_test extends tx_base_test;
                 "Invalid +SLRU_THRESH=%0d for SLRU. Expected 1..%0d", cfg.slru_thresh, TX_DICT_SIZE-1))
 
         if(!cfg.randomize() with {
-            irq_fifo_overflow_en == 1'b0;
+            //irq_fifo_overflow_en == 1'b0;
             irq_aging_event_en   == 1'b0;
             irq_high_hit_rate_en == 1'b0;
             irq_spi_addr_err_en  == 1'b0;

@@ -11,6 +11,7 @@ package spi_agent_pkg;
     `include "spi_base_monitor.sv"
     `include "spi_write_monitor.sv"
     `include "spi_read_monitor.sv"
+    `include "spi_irq_monitor.sv"
     `include "spi_adapter.sv"
     `include "spi_agent.sv"
 endpackage

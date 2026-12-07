@@ -26,7 +26,7 @@ endif
 QUESTASIM_DIR ?= $(subst \,/,$(QUESTA_HOME))
 USE_UVM      ?= OFF
 SEED         ?= random
-VERBOSITY    ?= UVM_MEDIUM
+VERBOSITY    ?= UVM_LOW
 TIMEOUT      ?= 1000000000
 ITER         ?= 1
 SIM_START_TIME ?= N/A

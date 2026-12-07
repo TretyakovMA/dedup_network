@@ -8,11 +8,13 @@ class tx_scoreboard extends uvm_scoreboard;
     endfunction: new
 
     `uvm_analysis_imp_decl(_spi)
+    `uvm_analysis_imp_decl(_spi_irq)
     `uvm_analysis_imp_decl(_sdr)
     `uvm_analysis_imp_decl(_exp_spi)
     `uvm_analysis_imp_decl(_exp_sdr)
 
     uvm_analysis_imp_spi #(spi_transaction, tx_scoreboard)       spi_ap;
+    uvm_analysis_imp_spi_irq #(bit, tx_scoreboard)                spi_irq_ap;
     uvm_analysis_imp_sdr #(sdr_transaction, tx_scoreboard)       sdr_ap;
     uvm_analysis_imp_exp_spi #(spi_transaction, tx_scoreboard)   exp_spi_ap;
     uvm_analysis_imp_exp_sdr #(sdr_transaction, tx_scoreboard)   exp_sdr_ap;
@@ -21,10 +23,12 @@ class tx_scoreboard extends uvm_scoreboard;
     // Ожидаемые транзакции хранятся в порядке их выдачи моделью.
     sdr_transaction exp_sdr_q[$];
     spi_transaction exp_spi_q[$];
+    int unsigned    spi_irq_count = 0;
 
     function void build_phase(uvm_phase phase);
         super.build_phase(phase);
         spi_ap      = new("spi_ap", this);
+        spi_irq_ap  = new("spi_irq_ap", this);
         sdr_ap      = new("sdr_ap", this);
         exp_spi_ap  = new("exp_spi_ap", this);
         exp_sdr_ap  = new("exp_sdr_ap", this);
@@ -41,6 +45,11 @@ class tx_scoreboard extends uvm_scoreboard;
         `uvm_info(get_name(), {"Get tr: ", tr.convert2string()}, UVM_FULL)
     endfunction
 
+    function void write_spi_irq(bit irq);
+        spi_irq_count += irq;
+        `uvm_info(get_name(), $sformatf("SPI IRQ count = %0d", spi_irq_count), UVM_LOW)
+    endfunction
+
     function void write_sdr(sdr_transaction tr);
         sdr_transaction exp;
 
@@ -55,7 +64,7 @@ class tx_scoreboard extends uvm_scoreboard;
             `uvm_error(get_name(), $sformatf("Expected %s, received %s", exp.convert2string(), tr.convert2string()))
         end
         else begin
-            `uvm_info({get_name(), " mark_green"}, {"Successful check: ", tr.convert2string()}, UVM_LOW)
+            `uvm_info({get_name(), " mark_green"}, {"Successful check: ", tr.convert2string()}, UVM_MEDIUM)
         end
     endfunction
     
@@ -67,6 +76,7 @@ class tx_scoreboard extends uvm_scoreboard;
 
     function void check_phase(uvm_phase phase);
         super.check_phase(phase);
+        `uvm_info(get_name(), $sformatf("SPI IRQ count = %0d", spi_irq_count), UVM_LOW)
 
         // Транзакции, оставшиеся в очередях к концу теста, считаются пропущенными.
         if (exp_sdr_q.size() != 0)

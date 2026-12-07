@@ -13,6 +13,7 @@ class spi_agent extends uvm_agent;
     spi_sequencer     sequencer;
     spi_write_monitor write_monitor;
     spi_read_monitor  read_monitor;
+    spi_irq_monitor   irq_monitor;
     
 
     spi_config        cfg;
@@ -31,6 +32,7 @@ class spi_agent extends uvm_agent;
 
         write_monitor     = spi_write_monitor::type_id::create("write_monitor", this);
         read_monitor      = spi_read_monitor::type_id::create("read_monitor", this);
+        irq_monitor       = spi_irq_monitor::type_id::create("irq_monitor", this);
         write_monitor.cfg = cfg;
         read_monitor.cfg  = cfg;
     endfunction: build_phase

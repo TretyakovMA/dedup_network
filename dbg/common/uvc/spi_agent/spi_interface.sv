@@ -8,6 +8,7 @@ interface spi_interface (
     logic        cs_n;
     logic        mosi;
     logic        miso;
+    logic        spi_irq;
 
     modport driver(
         input  clk,
@@ -26,6 +27,12 @@ interface spi_interface (
         input  sclk,
         input  miso, // Данные, отправленные dut
         input  mosi  // Данные, отправленные driver
+    );
+
+    modport irq_monitor(
+        input clk,
+        input rst_n,
+        input spi_irq
     );
 
 endinterface
