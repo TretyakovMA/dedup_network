@@ -1,0 +1,8 @@
+$(RTL_PATH)/transmitter/tdl_tx_pkg.sv
+$(RTL_PATH)/transmitter/tdl_sdr_timing.sv
+$(RTL_PATH)/transmitter/tdl_tx_serializer.sv
+$(RTL_PATH)/common/fifo.sv
+$(RTL_PATH)/receiver/tdl_rx_deserializer.sv
+$(RTL_PATH)/receiver/tdl_rx_dict.sv
+$(RTL_PATH)/receiver/tdl_rx_channel.sv
+$(TB_TOP_PATH)/tdl_rx_channel_tb_top.sv

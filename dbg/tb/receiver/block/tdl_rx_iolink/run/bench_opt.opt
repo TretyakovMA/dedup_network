@@ -1,0 +1,7 @@
+$(RTL_PATH)/gen/rx_global_regs_pkg.sv
+$(RTL_PATH)/gen/rx_global_regs.sv
+$(RTL_PATH)/gen/rx_channel_regs_core_pkg.sv
+$(RTL_PATH)/gen/rx_channel_regs_core.sv
+$(RTL_PATH)/receiver/tdl_rx_channel_regs.sv
+$(RTL_PATH)/receiver/tdl_rx_iolink.sv
+$(TB_TOP_PATH)/tdl_rx_iolink_tb_top.sv
