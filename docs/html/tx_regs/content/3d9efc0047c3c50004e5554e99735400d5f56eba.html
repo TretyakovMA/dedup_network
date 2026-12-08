@@ -10,7 +10,7 @@
     <dt>Base Offset:</dt><dd class="address">0x2a</dd>
     <dt>Size:</dt><dd class="address">0x1</dd>
     
-    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/tx/rdl\tx_regs.rdl#L656" target="_blank">tx_regs.rdl</a></dd>
+    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/tx/rdl\tx_regs.rdl#L652" target="_blank">tx_regs.rdl</a></dd>
     
 </dl>
 <h2>Description</h2>
@@ -137,13 +137,13 @@
     <a class="headerlink" href="#poll_paused.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.poll_paused.desc">
-<p>Опрос приостановлен из-за заполнения входного FIFO</p>
+<p>Входное FIFO заполнено и откладывает запуск опроса или приём готового слова. Ожидающее слово учитывается при POLL_EN = 0.</p>
 </div>
 
 <h3 id="busy.desc">busy - BUSY
     <a class="headerlink" href="#busy.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.busy.desc">
-<p>Активна I2C-транзакция</p>
+<p>Активна I2C-транзакция, включая ожидание подъёма SCL. Снимается после передачи результата упаковщику или обработки ошибки.</p>
 </div>
 </div>

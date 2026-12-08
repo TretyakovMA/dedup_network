@@ -5,6 +5,11 @@ $(RTL_PATH)/common/fifo.sv
 $(RTL_PATH)/common/axis_input_fifo.sv 
 $(RTL_PATH)/transmitter/tdl_tx_pkg.sv
 $(RTL_PATH)/transmitter/tdl_tab_hash_pkg.sv
+$(RTL_PATH)/transmitter/tdl_i2c_pkg.sv
+$(RTL_PATH)/transmitter/tdl_i2c_master.sv
+$(RTL_PATH)/transmitter/tdl_lm75a_reader.sv
+$(RTL_PATH)/transmitter/tdl_tx_sensor_poll.sv
+$(RTL_PATH)/transmitter/tdl_tx_sensor_axis.sv
 $(RTL_PATH)/transmitter/spi_tx_regs_wrapper.sv 
 $(RTL_PATH)/transmitter/gf2_xor_hash.sv 
 $(RTL_PATH)/transmitter/tdl_parallel_search.sv

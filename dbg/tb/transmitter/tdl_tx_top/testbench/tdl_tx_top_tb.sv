@@ -17,6 +17,7 @@ module tdl_tx_top_tb;
     sdr_interface                   sdr_if(clk_if.clk, rst_if.rst);
     spi_interface                   spi_if(clk_if.clk, rst_if.rst);
     axis_interface#(DATA_WIDTH)     axis_if(clk_if.clk, rst_if.rst);
+    tri1 i2c_scl, i2c_sda;
 
     tdl_tx_top #(
         .DATA_WIDTH(DATA_WIDTH),
@@ -26,10 +27,8 @@ module tdl_tx_top_tb;
         .clk   (clk_if.clk),
         .rst_n (rst_if.rst),
 
-        .s_axis_tdata (axis_if.tdata),
-        .s_axis_tvalid(axis_if.tvalid),
-        .s_axis_tready(axis_if.tready),
-        .s_axis_tlast (axis_if.tlast),
+        .i2c_scl (i2c_scl),
+        .i2c_sda (i2c_sda),
 
         .sdr_data (sdr_if.sdr_data),
         .sdr_clk  (sdr_if.sdr_clk),
@@ -42,6 +41,12 @@ module tdl_tx_top_tb;
         .spi_irq (spi_if.spi_irq)
     );
 
+    // Существующие тесты дедупликации подают слова прямо на вход FIFO.
+    assign axis_if.tready = dut.sensor_tready;
+    initial begin
+        force dut.sensor_tdata  = axis_if.tdata;
+        force dut.sensor_tvalid = axis_if.tvalid;
+    end
 
     initial begin
         automatic clock_uvc_config clk_config = clock_uvc_config::type_id::create("clk_config");

@@ -5,7 +5,7 @@ package tx_regs_pkg;
 
     localparam TX_REGS_DATA_WIDTH = 8;
     localparam TX_REGS_MIN_ADDR_WIDTH = 6;
-    localparam TX_REGS_SIZE = 'h2c;
+    localparam TX_REGS_SIZE = 'h2e;
 
     typedef struct {
         logic next;
@@ -52,11 +52,11 @@ package tx_regs_pkg;
     } tx_regs__int_status_reg_t__spi_addr_err__in_t;
 
     typedef struct {
-        logic hwset;
+        logic next;
     } tx_regs__int_status_reg_t__i2c_nack__in_t;
 
     typedef struct {
-        logic hwset;
+        logic next;
     } tx_regs__int_status_reg_t__i2c_timeout__in_t;
 
     typedef struct {
@@ -105,6 +105,49 @@ package tx_regs_pkg;
     } tx_regs__i2c_status_reg_t__in_t;
 
     typedef struct {
+        logic hwset;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_467aee8c__in_t;
+
+    typedef struct {
+        logic hwset;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_4bb82e6e__in_t;
+
+    typedef struct {
+        logic hwset;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_4532a6bb__in_t;
+
+    typedef struct {
+        logic hwset;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_b463eeaf__in_t;
+
+    typedef struct {
+        logic hwset;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_0fc1408e__in_t;
+
+    typedef struct {
+        logic hwset;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_69b1f83c__in_t;
+
+    typedef struct {
+        logic hwset;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_434eab95__in_t;
+
+    typedef struct {
+        logic hwset;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_017e1fd4__in_t;
+
+    typedef struct {
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_467aee8c__in_t nack_0;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_4bb82e6e__in_t nack_1;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_4532a6bb__in_t nack_2;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_b463eeaf__in_t nack_3;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_0fc1408e__in_t timeout_0;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_69b1f83c__in_t timeout_1;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_434eab95__in_t timeout_2;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_017e1fd4__in_t timeout_3;
+    } tx_regs__i2c_sensor_err_reg_t__in_t;
+
+    typedef struct {
         tx_regs__status_reg_t__in_t STATUS_REG;
         tx_regs__int_status_reg_t__in_t INT_STATUS_REG;
         tx_regs__cnt_32_t__in_t CNT_TOTAL_WORDS;
@@ -113,6 +156,7 @@ package tx_regs_pkg;
         tx_regs__cnt_32_t__in_t CNT_SYNC_FRAMES;
         tx_regs__cnt_32_t__in_t CNT_BF_FILTERED;
         tx_regs__i2c_status_reg_t__in_t I2C_STATUS_REG;
+        tx_regs__i2c_sensor_err_reg_t__in_t I2C_SENSOR_ERR_REG;
     } tx_regs__in_t;
 
     typedef struct {
@@ -290,11 +334,11 @@ package tx_regs_pkg;
     } tx_regs__int_status_reg_t__spi_addr_err__out_t;
 
     typedef struct {
-        logic value;
+        logic ored;
     } tx_regs__int_status_reg_t__i2c_nack__out_t;
 
     typedef struct {
-        logic value;
+        logic ored;
     } tx_regs__int_status_reg_t__i2c_timeout__out_t;
 
     typedef struct {
@@ -428,6 +472,57 @@ package tx_regs_pkg;
     } tx_regs__i2c_timeout_reg_t__out_t;
 
     typedef struct {
+        logic [7:0] value;
+    } tx_regs__i2c_poll_period_reg_t__period__out_t;
+
+    typedef struct {
+        tx_regs__i2c_poll_period_reg_t__period__out_t period;
+    } tx_regs__i2c_poll_period_reg_t__out_t;
+
+    typedef struct {
+        logic value;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_467aee8c__out_t;
+
+    typedef struct {
+        logic value;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_4bb82e6e__out_t;
+
+    typedef struct {
+        logic value;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_4532a6bb__out_t;
+
+    typedef struct {
+        logic value;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_b463eeaf__out_t;
+
+    typedef struct {
+        logic value;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_0fc1408e__out_t;
+
+    typedef struct {
+        logic value;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_69b1f83c__out_t;
+
+    typedef struct {
+        logic value;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_434eab95__out_t;
+
+    typedef struct {
+        logic value;
+    } tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_017e1fd4__out_t;
+
+    typedef struct {
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_467aee8c__out_t nack_0;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_4bb82e6e__out_t nack_1;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_4532a6bb__out_t nack_2;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_b463eeaf__out_t nack_3;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_0fc1408e__out_t timeout_0;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_69b1f83c__out_t timeout_1;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_434eab95__out_t timeout_2;
+        tx_regs__i2c_sensor_err_reg_t__slot_error_t_name_017e1fd4__out_t timeout_3;
+    } tx_regs__i2c_sensor_err_reg_t__out_t;
+
+    typedef struct {
         tx_regs__ctrl_reg_t__out_t CTRL_REG;
         tx_regs__mode_reg_t__out_t MODE_REG;
         tx_regs__aging_period_lo_t__out_t AGING_PERIOD_LO;
@@ -450,5 +545,7 @@ package tx_regs_pkg;
         tx_regs__i2c_sensor_addr_t__out_t I2C_SENSOR_ADDR2;
         tx_regs__i2c_sensor_addr_t__out_t I2C_SENSOR_ADDR3;
         tx_regs__i2c_timeout_reg_t__out_t I2C_TIMEOUT_REG;
+        tx_regs__i2c_poll_period_reg_t__out_t I2C_POLL_PERIOD_REG;
+        tx_regs__i2c_sensor_err_reg_t__out_t I2C_SENSOR_ERR_REG;
     } tx_regs__out_t;
 endpackage

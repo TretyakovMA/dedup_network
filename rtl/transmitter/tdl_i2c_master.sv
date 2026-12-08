@@ -1,0 +1,333 @@
+`ifndef TDL_I2C_MASTER
+`define TDL_I2C_MASTER
+
+module tdl_i2c_master (
+    input  logic        clk,
+    input  logic        rst_n,
+    input  logic        enable,
+    input  logic [15:0] clk_div,
+    input  logic [7:0]  timeout_scl,
+
+    input  logic        cmd_valid,
+    output logic        cmd_ready,
+    input  tdl_i2c_pkg::i2c_cmd_op_t cmd_op,
+    input  logic [7:0]  cmd_wdata,
+    input  logic        cmd_read_ack,
+
+    output logic        rsp_valid,
+    input  logic        rsp_ready,
+    output tdl_i2c_pkg::i2c_rsp_status_t rsp_status,
+    output logic [7:0]  rsp_rdata,
+
+    input  logic        scl_i,
+    input  logic        sda_i,
+    output logic        scl_drive_low,
+    output logic        sda_drive_low,
+    output logic        bus_free,
+    output logic        busy,
+    output logic        bus_recovery,
+    output logic        bus_err_event
+);
+
+    import tdl_i2c_pkg::*;
+
+    localparam i2c_cmd_op_t OP_CLEAR = 3'd5;
+
+    // Интервалы в тактах штатного clk=50 МГц. tBUF равен 4,7 мкс
+    // в Standard-mode и 1,3 мкс в Fast-mode.
+    localparam logic [15:0] MIN_DIV       = 16'd64;
+    localparam logic [15:0] STANDARD_DIV  = 16'd249;
+    localparam logic [16:0] STANDARD_HALF = {1'b0, STANDARD_DIV} + 17'd1;
+    localparam logic [7:0]  STANDARD_BUF  = 8'd235;
+    localparam logic [7:0]  FAST_BUF      = 8'd65;
+
+    typedef enum logic [3:0] {
+        ST_IDLE, ST_START_HOLD, ST_BETWEEN, ST_LOW_SETUP, ST_LOW_HOLD,
+        ST_WAIT_SCL, ST_HIGH_HOLD, ST_WAIT_SDA, ST_RESTART_SETUP, ST_CLEAR_CHECK
+    } state_t;
+
+    state_t state;
+    (* ASYNC_REG = "TRUE" *) logic [1:0] scl_sync, sda_sync;
+    logic scl_high, sda_high, lines_high;
+
+    logic [16:0] configured_half, active_half, phase_count;
+    logic [24:0] configured_timeout, active_timeout, wait_count;
+    logic [7:0]  free_limit, free_count;
+    logic phase_timed, phase_done, pin_waiting, pin_timeout, scl_timeout;
+    logic fault_seen;
+
+    i2c_cmd_op_t active_op;
+    logic [7:0] shift_data;
+    logic [3:0] bit_index, clear_index;
+    logic read_ack;
+
+    assign scl_high   = scl_sync[1];
+    assign sda_high   = sda_sync[1];
+    assign lines_high = scl_high && sda_high;
+
+    assign configured_half = {1'b0, (clk_div < MIN_DIV ? MIN_DIV : clk_div)} + 17'd1;
+    assign configured_timeout = (25'(configured_half) *
+                                 (timeout_scl == 0 ? 25'd1 : 25'(timeout_scl))) << 1;
+    // Между обменами с разными скоростями выдерживаем больший tBUF.
+    assign free_limit = (clk_div >= STANDARD_DIV || active_half >= STANDARD_HALF) ? STANDARD_BUF : FAST_BUF;
+    assign bus_free = rst_n && (state == ST_IDLE) && lines_high && (free_count >= free_limit);
+
+    assign cmd_ready = rst_n && !rsp_valid &&
+        ((state == ST_IDLE && enable && bus_free && cmd_op == CMD_START) ||
+         (state == ST_BETWEEN && (cmd_op == CMD_RESTART || cmd_op == CMD_WRITE ||
+                                 cmd_op == CMD_READ || cmd_op == CMD_STOP)));
+
+    assign phase_timed = state == ST_START_HOLD || state == ST_LOW_HOLD || state == ST_HIGH_HOLD;
+    assign phase_done = phase_count == active_half - 17'd1;
+
+    always_comb begin
+        case (state)
+            ST_LOW_SETUP:               pin_waiting = scl_high;
+            ST_WAIT_SCL, ST_CLEAR_CHECK: pin_waiting = !scl_high;
+            ST_WAIT_SDA:                pin_waiting = !lines_high;
+            ST_RESTART_SETUP:           pin_waiting = !sda_high;
+            default:                    pin_waiting = 1'b0;
+        endcase
+    end
+
+    assign pin_timeout = pin_waiting && (wait_count == active_timeout - 25'd1);
+    assign scl_timeout = (state == ST_WAIT_SCL || state == ST_WAIT_SDA) && !scl_high;
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            scl_sync <= '0;
+            sda_sync <= '0;
+        end else begin
+            scl_sync <= {scl_sync[0], scl_i};
+            sda_sync <= {sda_sync[0], sda_i};
+        end
+    end
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n)
+            free_count <= '0;
+        else if (state != ST_IDLE || !lines_high)
+            free_count <= '0;
+        else if (free_count < STANDARD_BUF)
+            free_count <= free_count + 8'd1;
+    end
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            state          <= ST_IDLE;
+            active_op      <= CMD_START;
+            active_half    <= 17'd65;
+            active_timeout <= 25'd130;
+            phase_count    <= '0;
+            wait_count     <= '0;
+            shift_data     <= '0;
+            bit_index      <= '0;
+            clear_index    <= '0;
+            read_ack       <= 1'b0;
+            fault_seen     <= 1'b0;
+            scl_drive_low  <= 1'b0;
+            sda_drive_low  <= 1'b0;
+            rsp_valid      <= 1'b0;
+            rsp_status     <= RSP_OK;
+            rsp_rdata      <= '0;
+            busy           <= 1'b0;
+            bus_recovery   <= 1'b0;
+            bus_err_event  <= 1'b0;
+        end else begin
+            if (rsp_valid && rsp_ready)
+                rsp_valid <= 1'b0;
+
+            bus_err_event <= 1'b0;
+            if (bus_free)
+                fault_seen <= 1'b0;
+
+            if (phase_timed && !phase_done)
+                phase_count <= phase_count + 17'd1;
+            else
+                phase_count <= '0;
+
+            if (pin_waiting && !pin_timeout)
+                wait_count <= wait_count + 25'd1;
+            else
+                wait_count <= '0;
+
+            if (pin_timeout) begin
+                scl_drive_low <= 1'b0;
+                sda_drive_low <= 1'b0;
+                busy          <= 1'b0;
+                state         <= ST_IDLE;
+                bus_recovery  <= 1'b0;
+                if (!bus_recovery) begin
+                    rsp_valid  <= 1'b1;
+                    rsp_status <= scl_timeout ? RSP_TIMEOUT : RSP_BUS_ERR;
+                    rsp_rdata  <= '0;
+                    if (!scl_timeout) begin
+                        bus_err_event <= !fault_seen;
+                        fault_seen    <= 1'b1;
+                        bus_recovery  <= 1'b1;
+                        clear_index   <= '0;
+                        state         <= ST_CLEAR_CHECK;
+                    end
+                end
+            end else begin
+                case (state)
+                    ST_IDLE: begin
+                        if (cmd_valid && cmd_ready) begin
+                            // Делитель и порог сохраняются и для повторного START.
+                            active_half    <= configured_half;
+                            active_timeout <= configured_timeout;
+                            busy           <= 1'b1;
+                            sda_drive_low  <= 1'b1;
+                            state          <= ST_START_HOLD;
+                        end else if (enable && !lines_high && !fault_seen) begin
+                            if (wait_count >= configured_timeout - 25'd1) begin
+                                fault_seen     <= 1'b1;
+                                bus_err_event  <= 1'b1;
+                                bus_recovery   <= 1'b1;
+                                active_half    <= configured_half;
+                                active_timeout <= configured_timeout;
+                                clear_index    <= '0;
+                                state          <= ST_CLEAR_CHECK;
+                            end else begin
+                                wait_count <= wait_count + 25'd1;
+                            end
+                        end
+                    end
+
+                    ST_START_HOLD: begin
+                        if (phase_done) begin
+                            scl_drive_low <= 1'b1;
+                            rsp_valid     <= 1'b1;
+                            rsp_status    <= RSP_OK;
+                            rsp_rdata     <= '0;
+                            state         <= ST_BETWEEN;
+                        end
+                    end
+
+                    ST_BETWEEN: begin
+                        if (cmd_valid && cmd_ready) begin
+                            active_op  <= cmd_op;
+                            shift_data <= cmd_wdata;
+                            bit_index  <= '0;
+                            read_ack   <= cmd_read_ack;
+                            state      <= ST_LOW_SETUP;
+                        end
+                    end
+
+                    ST_LOW_SETUP: begin
+                        // Меняем SDA только после подтверждения низкого уровня SCL.
+                        if (!scl_high) begin
+                            case (active_op)
+                                CMD_WRITE: sda_drive_low <= (bit_index != 4'd8) && !shift_data[7];
+                                CMD_READ:  sda_drive_low <= (bit_index == 4'd8) && read_ack;
+                                CMD_STOP:  sda_drive_low <= 1'b1;
+                                default:   sda_drive_low <= 1'b0;
+                            endcase
+                            state <= ST_LOW_HOLD;
+                        end
+                    end
+
+                    ST_LOW_HOLD: begin
+                        if (phase_done) begin
+                            if (active_op == OP_CLEAR && sda_high) begin
+                                // Датчик мог отпустить SDA на спаде предыдущего импульса.
+                                active_op <= CMD_STOP;
+                                state     <= ST_LOW_SETUP;
+                            end else if (active_op == CMD_RESTART && !sda_high) begin
+                                state <= ST_RESTART_SETUP;
+                            end else begin
+                                scl_drive_low <= 1'b0;
+                                state         <= ST_WAIT_SCL;
+                            end
+                        end
+                    end
+
+                    ST_RESTART_SETUP: begin
+                        // Подъём SDA после отпускания датчиком должен произойти при низком SCL.
+                        if (sda_high)
+                            state <= ST_LOW_HOLD;
+                    end
+
+                    ST_WAIT_SCL: begin
+                        if (scl_high)
+                            state <= active_op == CMD_RESTART ? ST_WAIT_SDA : ST_HIGH_HOLD;
+                    end
+
+                    ST_HIGH_HOLD: begin
+                        if (phase_done) begin
+                            case (active_op)
+                                CMD_RESTART: begin
+                                    sda_drive_low <= 1'b1;
+                                    state         <= ST_START_HOLD;
+                                end
+                                CMD_STOP: begin
+                                    sda_drive_low <= 1'b0;
+                                    state         <= ST_WAIT_SDA;
+                                end
+                                OP_CLEAR: begin
+                                    if (sda_high || clear_index != 4'd8) begin
+                                        scl_drive_low <= 1'b1;
+                                        clear_index   <= clear_index + 4'd1;
+                                        if (sda_high)
+                                            active_op <= CMD_STOP;
+                                        state <= ST_LOW_SETUP;
+                                    end else begin
+                                        bus_recovery <= 1'b0;
+                                        state        <= ST_IDLE;
+                                    end
+                                end
+                                default: begin // WRITE или READ
+                                    scl_drive_low <= 1'b1;
+                                    if (bit_index == 4'd8) begin
+                                        rsp_valid  <= 1'b1;
+                                        rsp_status <= (active_op == CMD_WRITE && sda_high) ? RSP_NACK : RSP_OK;
+                                        rsp_rdata  <= active_op == CMD_READ ? shift_data : 8'd0;
+                                        state      <= ST_BETWEEN;
+                                    end else begin
+                                        shift_data <= {shift_data[6:0], (active_op == CMD_READ) && sda_high};
+                                        bit_index  <= bit_index + 4'd1;
+                                        state      <= ST_LOW_SETUP;
+                                    end
+                                end
+                            endcase
+                        end
+                    end
+
+                    ST_WAIT_SDA: begin
+                        if (lines_high) begin
+                            if (active_op == CMD_RESTART) begin
+                                state <= ST_HIGH_HOLD;
+                            end else begin
+                                busy         <= 1'b0;
+                                bus_recovery <= 1'b0;
+                                state        <= ST_IDLE;
+                                if (!bus_recovery) begin
+                                    rsp_valid  <= 1'b1;
+                                    rsp_status <= RSP_OK;
+                                    rsp_rdata  <= '0;
+                                end
+                            end
+                        end
+                    end
+
+                    ST_CLEAR_CHECK: begin
+                        if (scl_high) begin
+                            if (sda_high) begin
+                                bus_recovery <= 1'b0;
+                                state        <= ST_IDLE;
+                            end else begin
+                                active_op     <= OP_CLEAR;
+                                scl_drive_low <= 1'b1;
+                                state         <= ST_LOW_SETUP;
+                            end
+                        end
+                    end
+
+                    default: state <= ST_IDLE;
+                endcase
+            end
+        end
+    end
+
+endmodule
+`endif

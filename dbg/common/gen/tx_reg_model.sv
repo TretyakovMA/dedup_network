@@ -223,9 +223,9 @@ package tx_reg_model;
             this.spi_addr_err = new("spi_addr_err");
             this.spi_addr_err.configure(this, 1, 4, "W1C", 1, 'h0, 1, 1, 0);
             this.i2c_nack = new("i2c_nack");
-            this.i2c_nack.configure(this, 1, 5, "W1C", 1, 'h0, 1, 1, 0);
+            this.i2c_nack.configure(this, 1, 5, "RO", 1, 'h0, 1, 1, 0);
             this.i2c_timeout = new("i2c_timeout");
-            this.i2c_timeout.configure(this, 1, 6, "W1C", 1, 'h0, 1, 1, 0);
+            this.i2c_timeout.configure(this, 1, 6, "RO", 1, 'h0, 1, 1, 0);
             this.i2c_bus_err = new("i2c_bus_err");
             this.i2c_bus_err.configure(this, 1, 7, "W1C", 1, 'h0, 1, 1, 0);
         endfunction : build
@@ -429,6 +429,55 @@ package tx_reg_model;
         endfunction : build
     endclass : tx_regs__i2c_timeout_reg_t
 
+    // reg - tx_regs::i2c_poll_period_reg_t
+    class tx_regs__i2c_poll_period_reg_t extends uvm_reg;
+        rand uvm_reg_field period;
+
+        function new(string name = "tx_regs__i2c_poll_period_reg_t");
+            super.new(name, 8, UVM_NO_COVERAGE);
+        endfunction : new
+
+        virtual function void build();
+            this.period = new("period");
+            this.period.configure(this, 8, 0, "RW", 0, 'h14, 1, 1, 0);
+        endfunction : build
+    endclass : tx_regs__i2c_poll_period_reg_t
+
+    // reg - tx_regs::i2c_sensor_err_reg_t
+    class tx_regs__i2c_sensor_err_reg_t extends uvm_reg;
+        rand uvm_reg_field nack_0;
+        rand uvm_reg_field nack_1;
+        rand uvm_reg_field nack_2;
+        rand uvm_reg_field nack_3;
+        rand uvm_reg_field timeout_0;
+        rand uvm_reg_field timeout_1;
+        rand uvm_reg_field timeout_2;
+        rand uvm_reg_field timeout_3;
+
+        function new(string name = "tx_regs__i2c_sensor_err_reg_t");
+            super.new(name, 8, UVM_NO_COVERAGE);
+        endfunction : new
+
+        virtual function void build();
+            this.nack_0 = new("nack_0");
+            this.nack_0.configure(this, 1, 0, "W1C", 1, 'h0, 1, 1, 0);
+            this.nack_1 = new("nack_1");
+            this.nack_1.configure(this, 1, 1, "W1C", 1, 'h0, 1, 1, 0);
+            this.nack_2 = new("nack_2");
+            this.nack_2.configure(this, 1, 2, "W1C", 1, 'h0, 1, 1, 0);
+            this.nack_3 = new("nack_3");
+            this.nack_3.configure(this, 1, 3, "W1C", 1, 'h0, 1, 1, 0);
+            this.timeout_0 = new("timeout_0");
+            this.timeout_0.configure(this, 1, 4, "W1C", 1, 'h0, 1, 1, 0);
+            this.timeout_1 = new("timeout_1");
+            this.timeout_1.configure(this, 1, 5, "W1C", 1, 'h0, 1, 1, 0);
+            this.timeout_2 = new("timeout_2");
+            this.timeout_2.configure(this, 1, 6, "W1C", 1, 'h0, 1, 1, 0);
+            this.timeout_3 = new("timeout_3");
+            this.timeout_3.configure(this, 1, 7, "W1C", 1, 'h0, 1, 1, 0);
+        endfunction : build
+    endclass : tx_regs__i2c_sensor_err_reg_t
+
     // addrmap - tx_regs
     class tx_regs extends uvm_reg_block;
         rand tx_regs__ctrl_reg_t CTRL_REG;
@@ -460,6 +509,8 @@ package tx_reg_model;
         rand tx_regs__i2c_sensor_addr_t I2C_SENSOR_ADDR3;
         rand tx_regs__i2c_status_reg_t I2C_STATUS_REG;
         rand tx_regs__i2c_timeout_reg_t I2C_TIMEOUT_REG;
+        rand tx_regs__i2c_poll_period_reg_t I2C_POLL_PERIOD_REG;
+        rand tx_regs__i2c_sensor_err_reg_t I2C_SENSOR_ERR_REG;
 
         function new(string name = "tx_regs");
             super.new(name);
@@ -612,6 +663,16 @@ package tx_reg_model;
 
             this.I2C_TIMEOUT_REG.build();
             this.default_map.add_reg(this.I2C_TIMEOUT_REG, 'h2b);
+            this.I2C_POLL_PERIOD_REG = new("I2C_POLL_PERIOD_REG");
+            this.I2C_POLL_PERIOD_REG.configure(this);
+
+            this.I2C_POLL_PERIOD_REG.build();
+            this.default_map.add_reg(this.I2C_POLL_PERIOD_REG, 'h2c);
+            this.I2C_SENSOR_ERR_REG = new("I2C_SENSOR_ERR_REG");
+            this.I2C_SENSOR_ERR_REG.configure(this);
+
+            this.I2C_SENSOR_ERR_REG.build();
+            this.default_map.add_reg(this.I2C_SENSOR_ERR_REG, 'h2d);
         endfunction : build
     endclass : tx_regs
 

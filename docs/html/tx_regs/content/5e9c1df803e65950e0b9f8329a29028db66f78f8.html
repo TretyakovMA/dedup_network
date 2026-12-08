@@ -10,12 +10,12 @@
     <dt>Base Offset:</dt><dd class="address">0x2b</dd>
     <dt>Size:</dt><dd class="address">0x1</dd>
     
-    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/tx/rdl\tx_regs.rdl#L692" target="_blank">tx_regs.rdl</a></dd>
+    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/tx/rdl\tx_regs.rdl#L688" target="_blank">tx_regs.rdl</a></dd>
     
 </dl>
 <h2>Description</h2>
 <div id="_Content.desc">
-<p>Порог ожидания ответа датчика в тактах SCL</p>
+<p>Порог одного непрерывного ожидания фактического подъёма SCL после отпускания линии</p>
 </div>
 
 <h2>Contents</h2>
@@ -63,6 +63,6 @@
     <a class="headerlink" href="#val.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.val.desc">
-<p>Таймаут транзакции в тактах SCL; значение сброса равно 64</p>
+<p>Порог в номинальных периодах SCL. Отсчёт идёт в системных тактах после отпускания SCL. Значение сброса 64 задаёт 640 мкс при 100 кГц. Ноль задаёт один номинальный период SCL.</p>
 </div>
 </div>

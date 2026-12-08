@@ -283,7 +283,7 @@ addrmap tx_regs {
 
         field {
             name  = "FIFO_OVERFLOW";
-            desc  = "Разрешение прерывания при полном входном FIFO и паузе опроса датчиков";
+            desc  = "Разрешение прерывания при переходе входного FIFO в полное состояние";
             sw    = rw; 
             hw    = r;
             reset = 1'b0;
@@ -315,7 +315,7 @@ addrmap tx_regs {
 
         field {
             name  = "SPI_ADDR_ERR";
-            desc  = "Разрешение прерывания по обращению к незарезервированному адресу";
+            desc  = "Разрешение прерывания по обращению к адресу вне карты CSR";
             sw    = rw; 
             hw    = r;
             reset = 1'b0;
@@ -348,15 +348,15 @@ addrmap tx_regs {
     int_enable_reg_t INT_ENABLE_REG @ 0x08;
 
     /* -------------------------------------------------------------------------
-     * 0x09 - INT_STATUS_REG (Interrupt Status Register) - W1C
+     * 0x09 - INT_STATUS_REG (Interrupt Status Register) - W1C / RO
      * ------------------------------------------------------------------------- */
     reg int_status_reg_t {
         name = "Interrupt Status Register";
-        desc = "Статус прерываний передатчика (Запись '1' сбрасывает бит)";
+        desc = "Статус прерываний передатчика. Запись единицы очищает поля W1C. Сводные биты I2C_NACK и I2C_TIMEOUT доступны для чтения.";
 
         field {
             name    = "FIFO_OVERFLOW";
-            desc    = "Входное FIFO заполнено, опрос датчиков приостановлен";
+            desc    = "Зафиксирован переход входного FIFO в полное состояние";
             sw      = rw;
             hw      = r;
             hwset;
@@ -408,23 +408,19 @@ addrmap tx_regs {
 
         field {
             name    = "I2C_NACK";
-            desc    = "Зафиксирован NACK от датчика I2C";
-            sw      = rw;
-            hw      = r;
-            hwset;
-            precedence = hw;
-            onwrite = woclr;
+            desc    = "Единица, если установлен хотя бы один бит NACK_MASK в I2C_SENSOR_ERR_REG";
+            sw      = r;
+            hw      = w;
+            ored;
             reset   = 1'b0;
         } i2c_nack[5:5];
 
         field {
             name    = "I2C_TIMEOUT";
-            desc    = "Зафиксирован таймаут транзакции I2C";
-            sw      = rw;
-            hw      = r;
-            hwset;
-            precedence = hw;
-            onwrite = woclr;
+            desc    = "Единица, если установлен хотя бы один бит TIMEOUT_MASK в I2C_SENSOR_ERR_REG";
+            sw      = r;
+            hw      = w;
+            ored;
             reset   = 1'b0;
         } i2c_timeout[6:6];
 
@@ -565,7 +561,7 @@ addrmap tx_regs {
         } i2c_en[0:0];
         field {
             name  = "POLL_EN";
-            desc  = "Запуск циклического опроса датчиков";
+            desc  = "Разрешение циклического опроса при I2C_EN = 1. При снятии POLL_EN текущая транзакция завершается.";
             sw    = rw;
             hw    = r;
             reset = 1'b0;
@@ -658,14 +654,14 @@ addrmap tx_regs {
         desc = "Текущее состояние I2C-опроса";
         field {
             name  = "BUSY";
-            desc  = "Активна I2C-транзакция";
+            desc  = "Активна I2C-транзакция, включая ожидание подъёма SCL. Снимается после передачи результата упаковщику или обработки ошибки.";
             sw    = r;
             hw    = w;
             reset = 1'b0;
         } busy[0:0];
         field {
             name  = "POLL_PAUSED";
-            desc  = "Опрос приостановлен из-за заполнения входного FIFO";
+            desc  = "Входное FIFO заполнено и откладывает запуск опроса или приём готового слова. Ожидающее слово учитывается при POLL_EN = 0.";
             sw    = r;
             hw    = w;
             reset = 1'b0;
@@ -691,13 +687,60 @@ addrmap tx_regs {
      * ------------------------------------------------------------------------- */
     reg i2c_timeout_reg_t {
         name = "I2C Timeout Register";
-        desc = "Порог ожидания ответа датчика в тактах SCL";
+        desc = "Порог одного непрерывного ожидания фактического подъёма SCL после отпускания линии";
         field {
             name  = "VAL";
-            desc  = "Таймаут транзакции в тактах SCL; значение сброса равно 64";
+            desc  = "Порог в номинальных периодах SCL. Отсчёт идёт в системных тактах после отпускания SCL. Значение сброса 64 задаёт 640 мкс при 100 кГц. Ноль задаёт один номинальный период SCL.";
             sw    = rw;
             hw    = r;
             reset = 8'h40;
         } val[7:0];
     } I2C_TIMEOUT_REG @ 0x2B;
+
+    reg i2c_poll_period_reg_t {
+        name = "I2C Poll Period Register";
+        desc = "Минимальный интервал между началами опросов одного слота";
+        field {
+            name  = "PERIOD";
+            desc  = "Период опроса слота в единицах 10 мс. Сброс 0x14 задаёт 200 мс. Ноль убирает дополнительную паузу. Новое значение применяется при следующем запуске слота.";
+            sw    = rw;
+            hw    = r;
+            reset = 8'h14;
+        } period[7:0];
+    } I2C_POLL_PERIOD_REG @ 0x2C;
+
+    reg i2c_sensor_err_reg_t {
+        name = "I2C Sensor Error Register";
+        desc = "NACK_MASK [3:0] фиксирует NACK от датчиков. TIMEOUT_MASK [7:4] фиксирует таймауты по слотам. Запись единицы очищает соответствующий бит.";
+
+        // Отдельное поле на слот сохраняет возможность очистить соседние биты
+        // в том же такте, когда аппаратное событие устанавливает свой бит.
+        field slot_error_t {
+            desc = "Новое аппаратное событие имеет приоритет над одновременной очисткой этого бита.";
+            sw = rw;
+            hw = r;
+            hwset;
+            precedence = hw;
+            onwrite = woclr;
+            reset = 1'b0;
+        };
+
+        slot_error_t nack_0[0:0];
+        slot_error_t nack_1[1:1];
+        slot_error_t nack_2[2:2];
+        slot_error_t nack_3[3:3];
+        slot_error_t timeout_0[4:4];
+        slot_error_t timeout_1[5:5];
+        slot_error_t timeout_2[6:6];
+        slot_error_t timeout_3[7:7];
+
+        nack_0->name = "NACK_MASK[0]";
+        nack_1->name = "NACK_MASK[1]";
+        nack_2->name = "NACK_MASK[2]";
+        nack_3->name = "NACK_MASK[3]";
+        timeout_0->name = "TIMEOUT_MASK[0]";
+        timeout_1->name = "TIMEOUT_MASK[1]";
+        timeout_2->name = "TIMEOUT_MASK[2]";
+        timeout_3->name = "TIMEOUT_MASK[3]";
+    } I2C_SENSOR_ERR_REG @ 0x2D;
 };

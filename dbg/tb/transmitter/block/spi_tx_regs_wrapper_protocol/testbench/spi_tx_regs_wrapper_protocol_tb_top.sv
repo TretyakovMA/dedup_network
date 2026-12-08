@@ -8,6 +8,7 @@ module spi_tx_regs_wrapper_protocol_tb_top;
     logic clk = 0, rst_n = 1;
     logic sclk = 0, cs_n = 1, mosi = 0, miso, spi_irq, addr_error;
     logic [7:0] live_status = '0;
+    logic i2c_nack = 0, i2c_timeout = 0, i2c_bus_err_event = 0;
     tx_regs_pkg::tx_regs__in_t hwif_in;
     int accesses = 0, error_pulses = 0;
     bit test_passed = 0;
@@ -37,6 +38,9 @@ module spi_tx_regs_wrapper_protocol_tb_top;
         hwif_in.STATUS_REG.in_fifo_full.next  = live_status[1];
         hwif_in.STATUS_REG.tx_busy.next       = live_status[2];
         hwif_in.INT_STATUS_REG.spi_addr_err.hwset = addr_error;
+        hwif_in.INT_STATUS_REG.i2c_nack.next = i2c_nack;
+        hwif_in.INT_STATUS_REG.i2c_timeout.next = i2c_timeout;
+        hwif_in.INT_STATUS_REG.i2c_bus_err.hwset = i2c_bus_err_event;
     end
 
     task automatic select_slave(input time skew);
@@ -82,6 +86,41 @@ module spi_tx_regs_wrapper_protocol_tb_top;
         if (accesses != expected_accesses || error_pulses != expected_errors)
             $fatal(1, "CSR accesses/errors=%0d/%0d, expected %0d/%0d",
                    accesses, error_pulses, expected_accesses, expected_errors);
+    endtask
+
+    task automatic write_reg(input logic [5:0] address, input logic [7:0] value);
+        logic [7:0] response;
+        select_slave(7ns);
+        transfer_byte({1'b0, address, 1'b0}, response);
+        transfer_byte(value, response);
+        deselect_slave();
+    endtask
+
+    task automatic test_i2c_irq();
+        i2c_nack = 1;
+        expect_read(6'h09, 8'h30, 7ns);
+        if (spi_irq !== 1'b0) $fatal(1, "Masked I2C_NACK asserted SPI IRQ");
+        write_reg(6'h08, 8'h20);
+        if (spi_irq !== 1'b1) $fatal(1, "I2C_NACK did not assert SPI IRQ");
+
+        i2c_nack = 0;
+        i2c_timeout = 1;
+        expect_read(6'h09, 8'h50, 7ns);
+        if (spi_irq !== 1'b0) $fatal(1, "I2C_NACK mask also enabled I2C_TIMEOUT");
+        write_reg(6'h08, 8'h40);
+        if (spi_irq !== 1'b1) $fatal(1, "I2C_TIMEOUT did not assert SPI IRQ");
+
+        @(negedge clk);
+        i2c_timeout = 0;
+        i2c_bus_err_event = 1;
+        @(negedge clk);
+        i2c_bus_err_event = 0;
+        expect_read(6'h09, 8'h90, 7ns);
+        if (spi_irq !== 1'b0) $fatal(1, "I2C_TIMEOUT mask also enabled I2C_BUS_ERR");
+        write_reg(6'h08, 8'h80);
+        if (spi_irq !== 1'b1) $fatal(1, "I2C_BUS_ERR did not assert SPI IRQ");
+        write_reg(6'h09, 8'h80);
+        if (spi_irq !== 1'b0) $fatal(1, "I2C_BUS_ERR W1C did not clear SPI IRQ");
     endtask
 
     initial begin
@@ -131,8 +170,9 @@ module spi_tx_regs_wrapper_protocol_tb_top;
         expect_read(6'h07, 8'h02, 7ns);
         expect_counts(7, 1);
 
+        test_i2c_irq();
         test_passed = 1;
-        $display("PASS SPI protocol (abort, minimum timing, stable MISO and access counts)");
+        $display("PASS SPI protocol (abort, minimum timing, stable MISO, access counts and I2C IRQ)");
         $finish;
     end
 

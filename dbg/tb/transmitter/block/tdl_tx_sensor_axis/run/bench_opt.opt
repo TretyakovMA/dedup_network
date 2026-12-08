@@ -1,0 +1,4 @@
+$(RTL_PATH)/common/fifo.sv
+$(RTL_PATH)/common/axis_input_fifo.sv
+$(RTL_PATH)/transmitter/tdl_tx_sensor_axis.sv
+$(TB_TOP_PATH)/tdl_tx_sensor_axis_tb_top.sv

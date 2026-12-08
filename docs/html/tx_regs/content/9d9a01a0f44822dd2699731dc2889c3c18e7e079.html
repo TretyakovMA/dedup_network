@@ -15,7 +15,7 @@
 </dl>
 <h2>Description</h2>
 <div id="_Content.desc">
-<p>Статус прерываний передатчика (Запись '1' сбрасывает бит)</p>
+<p>Статус прерываний передатчика. Запись единицы очищает поля W1C. Сводные биты I2C_NACK и I2C_TIMEOUT доступны для чтения.</p>
 </div>
 
 <h2>Contents</h2>
@@ -53,7 +53,7 @@
         <td>[6]</td>
         <td><a href="#i2c_timeout.desc">i2c_timeout</a></td>
         <td>
-            <span title='Readable and Writable'>rw</span>, <span title='Bitwise write 1 to clear'>woclr</span></td>
+            <span title='Read-only'>r</span></td>
         <td>0x0
         </td>
         <td>
@@ -73,7 +73,7 @@
         <td>[5]</td>
         <td><a href="#i2c_nack.desc">i2c_nack</a></td>
         <td>
-            <span title='Readable and Writable'>rw</span>, <span title='Bitwise write 1 to clear'>woclr</span></td>
+            <span title='Read-only'>r</span></td>
         <td>0x0
         </td>
         <td>
@@ -210,14 +210,14 @@
     <a class="headerlink" href="#i2c_timeout.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.i2c_timeout.desc">
-<p>Зафиксирован таймаут транзакции I2C</p>
+<p>Единица, если установлен хотя бы один бит TIMEOUT_MASK в I2C_SENSOR_ERR_REG</p>
 </div>
 
 <h3 id="i2c_nack.desc">i2c_nack - I2C_NACK
     <a class="headerlink" href="#i2c_nack.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.i2c_nack.desc">
-<p>Зафиксирован NACK от датчика I2C</p>
+<p>Единица, если установлен хотя бы один бит NACK_MASK в I2C_SENSOR_ERR_REG</p>
 </div>
 
 <h3 id="spi_addr_err.desc">spi_addr_err - SPI_ADDR_ERR
@@ -252,6 +252,6 @@
     <a class="headerlink" href="#fifo_overflow.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.fifo_overflow.desc">
-<p>Входное FIFO заполнено, опрос датчиков приостановлен</p>
+<p>Зафиксирован переход входного FIFO в полное состояние</p>
 </div>
 </div>

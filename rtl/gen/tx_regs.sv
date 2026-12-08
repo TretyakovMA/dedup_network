@@ -95,6 +95,8 @@ module tx_regs (
         logic I2C_SENSOR_ADDR3;
         logic I2C_STATUS_REG;
         logic I2C_TIMEOUT_REG;
+        logic I2C_POLL_PERIOD_REG;
+        logic I2C_SENSOR_ERR_REG;
     } decoded_reg_strb_t;
     decoded_reg_strb_t decoded_reg_strb;
     logic decoded_err;
@@ -197,6 +199,10 @@ module tx_regs (
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h2a);
         decoded_reg_strb.I2C_TIMEOUT_REG = cpuif_req_masked & (cpuif_addr == 6'h2b);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h2b);
+        decoded_reg_strb.I2C_POLL_PERIOD_REG = cpuif_req_masked & (cpuif_addr == 6'h2c);
+        is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h2c);
+        decoded_reg_strb.I2C_SENSOR_ERR_REG = cpuif_req_masked & (cpuif_addr == 6'h2d);
+        is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h2d);
         decoded_err = ~is_valid_addr & decoded_req;
     end
 
@@ -355,14 +361,6 @@ module tx_regs (
             struct {
                 logic next;
                 logic load_next;
-            } i2c_nack;
-            struct {
-                logic next;
-                logic load_next;
-            } i2c_timeout;
-            struct {
-                logic next;
-                logic load_next;
             } i2c_bus_err;
         } INT_STATUS_REG;
         struct {
@@ -483,6 +481,46 @@ module tx_regs (
                 logic load_next;
             } val;
         } I2C_TIMEOUT_REG;
+        struct {
+            struct {
+                logic [7:0] next;
+                logic load_next;
+            } period;
+        } I2C_POLL_PERIOD_REG;
+        struct {
+            struct {
+                logic next;
+                logic load_next;
+            } nack_0;
+            struct {
+                logic next;
+                logic load_next;
+            } nack_1;
+            struct {
+                logic next;
+                logic load_next;
+            } nack_2;
+            struct {
+                logic next;
+                logic load_next;
+            } nack_3;
+            struct {
+                logic next;
+                logic load_next;
+            } timeout_0;
+            struct {
+                logic next;
+                logic load_next;
+            } timeout_1;
+            struct {
+                logic next;
+                logic load_next;
+            } timeout_2;
+            struct {
+                logic next;
+                logic load_next;
+            } timeout_3;
+        } I2C_SENSOR_ERR_REG;
     } field_combo_t;
     field_combo_t field_combo;
 
@@ -599,12 +637,6 @@ module tx_regs (
             } spi_addr_err;
             struct {
                 logic value;
-            } i2c_nack;
-            struct {
-                logic value;
-            } i2c_timeout;
-            struct {
-                logic value;
             } i2c_bus_err;
         } INT_STATUS_REG;
         struct {
@@ -702,6 +734,37 @@ module tx_regs (
                 logic [7:0] value;
             } val;
         } I2C_TIMEOUT_REG;
+        struct {
+            struct {
+                logic [7:0] value;
+            } period;
+        } I2C_POLL_PERIOD_REG;
+        struct {
+            struct {
+                logic value;
+            } nack_0;
+            struct {
+                logic value;
+            } nack_1;
+            struct {
+                logic value;
+            } nack_2;
+            struct {
+                logic value;
+            } nack_3;
+            struct {
+                logic value;
+            } timeout_0;
+            struct {
+                logic value;
+            } timeout_1;
+            struct {
+                logic value;
+            } timeout_2;
+            struct {
+                logic value;
+            } timeout_3;
+        } I2C_SENSOR_ERR_REG;
     } field_storage_t;
     field_storage_t field_storage;
 
@@ -1442,58 +1505,8 @@ module tx_regs (
         end
     end
     assign hwif_out.INT_STATUS_REG.spi_addr_err.value = field_storage.INT_STATUS_REG.spi_addr_err.value;
-    // Field: tx_regs.INT_STATUS_REG.i2c_nack
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.INT_STATUS_REG.i2c_nack.value;
-        load_next_c = '0;
-        if(hwif_in.INT_STATUS_REG.i2c_nack.hwset) begin // HW Set
-            next_c = '1;
-            load_next_c = '1;
-        end else if(decoded_reg_strb.INT_STATUS_REG && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.INT_STATUS_REG.i2c_nack.value & ~(decoded_wr_data[5:5] & decoded_wr_biten[5:5]);
-            load_next_c = '1;
-        end
-        field_combo.INT_STATUS_REG.i2c_nack.next = next_c;
-        field_combo.INT_STATUS_REG.i2c_nack.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.INT_STATUS_REG.i2c_nack.value <= 1'h0;
-        end else begin
-            if(field_combo.INT_STATUS_REG.i2c_nack.load_next) begin
-                field_storage.INT_STATUS_REG.i2c_nack.value <= field_combo.INT_STATUS_REG.i2c_nack.next;
-            end
-        end
-    end
-    assign hwif_out.INT_STATUS_REG.i2c_nack.value = field_storage.INT_STATUS_REG.i2c_nack.value;
-    // Field: tx_regs.INT_STATUS_REG.i2c_timeout
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.INT_STATUS_REG.i2c_timeout.value;
-        load_next_c = '0;
-        if(hwif_in.INT_STATUS_REG.i2c_timeout.hwset) begin // HW Set
-            next_c = '1;
-            load_next_c = '1;
-        end else if(decoded_reg_strb.INT_STATUS_REG && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.INT_STATUS_REG.i2c_timeout.value & ~(decoded_wr_data[6:6] & decoded_wr_biten[6:6]);
-            load_next_c = '1;
-        end
-        field_combo.INT_STATUS_REG.i2c_timeout.next = next_c;
-        field_combo.INT_STATUS_REG.i2c_timeout.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.INT_STATUS_REG.i2c_timeout.value <= 1'h0;
-        end else begin
-            if(field_combo.INT_STATUS_REG.i2c_timeout.load_next) begin
-                field_storage.INT_STATUS_REG.i2c_timeout.value <= field_combo.INT_STATUS_REG.i2c_timeout.next;
-            end
-        end
-    end
-    assign hwif_out.INT_STATUS_REG.i2c_timeout.value = field_storage.INT_STATUS_REG.i2c_timeout.value;
+    assign hwif_out.INT_STATUS_REG.i2c_nack.ored = |(hwif_in.INT_STATUS_REG.i2c_nack.next);
+    assign hwif_out.INT_STATUS_REG.i2c_timeout.ored = |(hwif_in.INT_STATUS_REG.i2c_timeout.next);
     // Field: tx_regs.INT_STATUS_REG.i2c_bus_err
     always_comb begin
         automatic logic [0:0] next_c;
@@ -2049,6 +2062,237 @@ module tx_regs (
         end
     end
     assign hwif_out.I2C_TIMEOUT_REG.val.value = field_storage.I2C_TIMEOUT_REG.val.value;
+    // Field: tx_regs.I2C_POLL_PERIOD_REG.period
+    always_comb begin
+        automatic logic [7:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_POLL_PERIOD_REG.period.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.I2C_POLL_PERIOD_REG && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.I2C_POLL_PERIOD_REG.period.value & ~decoded_wr_biten[7:0]) | (decoded_wr_data[7:0] & decoded_wr_biten[7:0]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_POLL_PERIOD_REG.period.next = next_c;
+        field_combo.I2C_POLL_PERIOD_REG.period.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_POLL_PERIOD_REG.period.value <= 8'h14;
+        end else begin
+            if(field_combo.I2C_POLL_PERIOD_REG.period.load_next) begin
+                field_storage.I2C_POLL_PERIOD_REG.period.value <= field_combo.I2C_POLL_PERIOD_REG.period.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_POLL_PERIOD_REG.period.value = field_storage.I2C_POLL_PERIOD_REG.period.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.nack_0
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.nack_0.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.nack_0.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.nack_0.value & ~(decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.nack_0.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.nack_0.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.nack_0.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.nack_0.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.nack_0.value <= field_combo.I2C_SENSOR_ERR_REG.nack_0.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.nack_0.value = field_storage.I2C_SENSOR_ERR_REG.nack_0.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.nack_1
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.nack_1.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.nack_1.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.nack_1.value & ~(decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.nack_1.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.nack_1.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.nack_1.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.nack_1.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.nack_1.value <= field_combo.I2C_SENSOR_ERR_REG.nack_1.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.nack_1.value = field_storage.I2C_SENSOR_ERR_REG.nack_1.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.nack_2
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.nack_2.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.nack_2.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.nack_2.value & ~(decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.nack_2.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.nack_2.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.nack_2.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.nack_2.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.nack_2.value <= field_combo.I2C_SENSOR_ERR_REG.nack_2.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.nack_2.value = field_storage.I2C_SENSOR_ERR_REG.nack_2.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.nack_3
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.nack_3.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.nack_3.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.nack_3.value & ~(decoded_wr_data[3:3] & decoded_wr_biten[3:3]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.nack_3.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.nack_3.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.nack_3.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.nack_3.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.nack_3.value <= field_combo.I2C_SENSOR_ERR_REG.nack_3.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.nack_3.value = field_storage.I2C_SENSOR_ERR_REG.nack_3.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.timeout_0
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_0.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.timeout_0.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_0.value & ~(decoded_wr_data[4:4] & decoded_wr_biten[4:4]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.timeout_0.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.timeout_0.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.timeout_0.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.timeout_0.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.timeout_0.value <= field_combo.I2C_SENSOR_ERR_REG.timeout_0.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.timeout_0.value = field_storage.I2C_SENSOR_ERR_REG.timeout_0.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.timeout_1
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_1.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.timeout_1.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_1.value & ~(decoded_wr_data[5:5] & decoded_wr_biten[5:5]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.timeout_1.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.timeout_1.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.timeout_1.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.timeout_1.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.timeout_1.value <= field_combo.I2C_SENSOR_ERR_REG.timeout_1.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.timeout_1.value = field_storage.I2C_SENSOR_ERR_REG.timeout_1.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.timeout_2
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_2.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.timeout_2.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_2.value & ~(decoded_wr_data[6:6] & decoded_wr_biten[6:6]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.timeout_2.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.timeout_2.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.timeout_2.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.timeout_2.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.timeout_2.value <= field_combo.I2C_SENSOR_ERR_REG.timeout_2.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.timeout_2.value = field_storage.I2C_SENSOR_ERR_REG.timeout_2.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.timeout_3
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_3.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.timeout_3.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_3.value & ~(decoded_wr_data[7:7] & decoded_wr_biten[7:7]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.timeout_3.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.timeout_3.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.timeout_3.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.timeout_3.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.timeout_3.value <= field_combo.I2C_SENSOR_ERR_REG.timeout_3.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.timeout_3.value = field_storage.I2C_SENSOR_ERR_REG.timeout_3.value;
 
     //--------------------------------------------------------------------------
     // Read double-buffers
@@ -2169,8 +2413,8 @@ module tx_regs (
             readback_data_var[2] = field_storage.INT_STATUS_REG.aging_event.value;
             readback_data_var[3] = field_storage.INT_STATUS_REG.high_hit_rate.value;
             readback_data_var[4] = field_storage.INT_STATUS_REG.spi_addr_err.value;
-            readback_data_var[5] = field_storage.INT_STATUS_REG.i2c_nack.value;
-            readback_data_var[6] = field_storage.INT_STATUS_REG.i2c_timeout.value;
+            readback_data_var[5] = hwif_in.INT_STATUS_REG.i2c_nack.next;
+            readback_data_var[6] = hwif_in.INT_STATUS_REG.i2c_timeout.next;
             readback_data_var[7] = field_storage.INT_STATUS_REG.i2c_bus_err.value;
         end
         if(rd_mux_addr == 6'ha) begin
@@ -2287,6 +2531,19 @@ module tx_regs (
         end
         if(rd_mux_addr == 6'h2b) begin
             readback_data_var[7:0] = field_storage.I2C_TIMEOUT_REG.val.value;
+        end
+        if(rd_mux_addr == 6'h2c) begin
+            readback_data_var[7:0] = field_storage.I2C_POLL_PERIOD_REG.period.value;
+        end
+        if(rd_mux_addr == 6'h2d) begin
+            readback_data_var[0] = field_storage.I2C_SENSOR_ERR_REG.nack_0.value;
+            readback_data_var[1] = field_storage.I2C_SENSOR_ERR_REG.nack_1.value;
+            readback_data_var[2] = field_storage.I2C_SENSOR_ERR_REG.nack_2.value;
+            readback_data_var[3] = field_storage.I2C_SENSOR_ERR_REG.nack_3.value;
+            readback_data_var[4] = field_storage.I2C_SENSOR_ERR_REG.timeout_0.value;
+            readback_data_var[5] = field_storage.I2C_SENSOR_ERR_REG.timeout_1.value;
+            readback_data_var[6] = field_storage.I2C_SENSOR_ERR_REG.timeout_2.value;
+            readback_data_var[7] = field_storage.I2C_SENSOR_ERR_REG.timeout_3.value;
         end
         readback_data = readback_data_var;
         readback_done = decoded_req & ~decoded_req_is_wr;

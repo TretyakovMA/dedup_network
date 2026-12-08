@@ -11,7 +11,7 @@ class spi_unmapped_access_seq extends uvm_sequence #(spi_transaction);
         spi_transaction req, rsp;
         req = spi_transaction::type_id::create("req");
         start_item(req);
-        req.addr = 7'h2c;
+        req.addr = 7'h2e;
         req.op   = op;
         req.data = (op == spi_transaction::WRITE) ? 8'hff : 8'h00;
         finish_item(req);

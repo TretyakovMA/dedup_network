@@ -2,7 +2,7 @@
 
 ## Назначение
 
-`tx_regs` хранит конфигурацию, аппаратные поля и `INT_STATUS_REG`. Пакет `tx_regs_pkg` объявляет структуры tx_regs__in_t/tx_regs__out_t и константы TX_REGS_DATA_WIDTH=8, TX_REGS_MIN_ADDR_WIDTH=6, TX_REGS_SIZE=0x2C.
+`tx_regs` хранит конфигурацию и фиксируемые аппаратные статусы. Пакет `tx_regs_pkg` объявляет структуры `tx_regs__in_t`, `tx_regs__out_t` и константы `TX_REGS_DATA_WIDTH=8`, `TX_REGS_MIN_ADDR_WIDTH=6`, `TX_REGS_SIZE=0x2E`.
 
 CPU-интерфейс подключён внутри [spi_tx_regs_wrapper](spi_tx_regs_wrapper.md). Аппаратные структуры соединяются с [tdl_tx_reg_bridge](tdl_tx_reg_bridge.md).
 
@@ -36,11 +36,13 @@ CPU-интерфейс подключён внутри [spi_tx_regs_wrapper](spi
 | --- | --- | --- |
 | 0x00–0x06 | CTRL, MODE, период, BF, SLRU и команды | CSR, безопасные активные настройки формирует bridge. |
 | 0x07 | STATUS | Флаги входного FIFO и `TX_BUSY` через `hwif_in`. |
-| 0x08–0x09 | Разрешения и sticky-статусы IRQ | tx_regs. |
+| 0x08–0x09 | Разрешения, sticky-статусы и RO-сводки IRQ | `tx_regs` и сводки ошибок по слотам из моста. |
 | 0x0A–0x0B | CRC и порог hit-rate | CSR, CRC исключён базовым планом. |
 | 0x0C–0x1F | Пять 32-битных счётчиков | stats через bridge. |
 | 0x20–0x21 | Два байта делителя SDR | CSR. |
-| 0x22–0x2B | I²C | Хранение конфигурации. Аппаратные статусы подаются мостом как 0. |
+| 0x22–0x2B | Конфигурация и текущее состояние I²C | `tx_regs` хранит конфигурацию, живые статусы поступают через мост. |
+| 0x2C | `I2C_POLL_PERIOD_REG` | Период по слоту в единицах 10 мс. Сброс `0x14` задаёт 200 мс. |
+| 0x2D | `I2C_SENSOR_ERR_REG` | `NACK_MASK[3:0]` и `TIMEOUT_MASK[7:4]`, по одному W1C-биту на слот. |
 
 Входы значений используют `next`, входы установки IRQ — `hwset`, выходы полей — `value`.
 
@@ -52,7 +54,7 @@ RDL задаёт `hwset`, `precedence = hw` и `onwrite = woclr`. `tx_regs` хр
 status_next = (status_current & ~software_w1c) | hardware_event
 ```
 
-Bridge подаёт события на `hwif_in.INT_STATUS_REG.<field>.hwset`. Wrapper применяет `INT_ENABLE_REG` при формировании `spi_irq`.
+Мост подаёт обычные события на `hwif_in.INT_STATUS_REG.<field>.hwset`, а NACK и таймауты слотов — на отдельные поля `I2C_SENSOR_ERR_REG`. Биты `INT_STATUS_REG[6:5]` доступны для чтения и отражают логическое ИЛИ соответствующих масок. ПО очищает их через W1C в `I2C_SENSOR_ERR_REG`. Wrapper применяет `INT_ENABLE_REG` при формировании `spi_irq`.
 
 ### Согласованное чтение счётчиков
 
@@ -60,7 +62,7 @@ Bridge подаёт события на `hwif_in.INT_STATUS_REG.<field>.hwset`. 
 
 ### Подключение аппаратных функций
 
-Мост передаёт общую занятость передатчика в `STATUS_REG[2]` (`TX_BUSY`) и подаёт `0` в `FLUSH_BUSY`, `RESET_BUSY` и аппаратные поля I²C. Зарезервированные биты `STATUS_REG[7:5]` читаются как `0`. Записи в поля команд, `SOFT_RESET`, I²C и CRC не меняют работу базового тракта. Источник карты регистров — `rdl/tx_regs.rdl`. Изменения карты задаются в RDL и попадают в RTL при генерации.
+Мост передаёт общую занятость передатчика в `STATUS_REG[2]` (`TX_BUSY`). Поля `FLUSH_BUSY`, `RESET_BUSY` и зарезервированные биты `STATUS_REG[7:5]` читаются как `0`. `I2C_STATUS_REG` отражает состояние опроса и восстановления шины. События NACK и таймаута поступают от планировщика, ошибка общей шины — от мастера I²C. Источник карты регистров — `rdl/tx_regs.rdl`. Изменения карты задаются в RDL и попадают в RTL при генерации.
 
 ## Связанные документы
 

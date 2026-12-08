@@ -57,7 +57,10 @@ module spi_tx_regs_wrapper (
         (hwif_out.INT_STATUS_REG.fifo_overflow.value && hwif_out.INT_ENABLE_REG.fifo_overflow.value) ||
         (hwif_out.INT_STATUS_REG.aging_event.value   && hwif_out.INT_ENABLE_REG.aging_event.value)   ||
         (hwif_out.INT_STATUS_REG.high_hit_rate.value && hwif_out.INT_ENABLE_REG.high_hit_rate.value) ||
-        (hwif_out.INT_STATUS_REG.spi_addr_err.value  && hwif_out.INT_ENABLE_REG.spi_addr_err.value));
+        (hwif_out.INT_STATUS_REG.spi_addr_err.value  && hwif_out.INT_ENABLE_REG.spi_addr_err.value)  ||
+        (hwif_out.INT_STATUS_REG.i2c_nack.ored       && hwif_out.INT_ENABLE_REG.i2c_nack.value)      ||
+        (hwif_out.INT_STATUS_REG.i2c_timeout.ored    && hwif_out.INT_ENABLE_REG.i2c_timeout.value)   ||
+        (hwif_out.INT_STATUS_REG.i2c_bus_err.value   && hwif_out.INT_ENABLE_REG.i2c_bus_err.value));
 
     assign sclk_rise = sclk_sync[1] && !sclk_previous;
     assign sclk_fall = !sclk_sync[1] && sclk_previous;

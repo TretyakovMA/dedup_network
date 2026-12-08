@@ -4,7 +4,7 @@
 
 Принимает от `tdl_tx_sensor_poll` номер слота и два сырых байта успешного чтения LM75AD. Собирает из них 32-битное слово телеметрии и удерживает его в выходном регистре до приёма входным FIFO передатчика по AXI-Stream.
 
-Документ задаёт проектный контракт для будущего `tdl_tx_sensor_axis.sv`. Разметка слова соответствует предложению в плане опроса датчиков. [План опроса датчиков](../../plans/transmitter/tx_i2c_sensor_plan.md) · [Планировщик опроса](tdl_tx_sensor_poll.md)
+Разметка слова соответствует плану опроса датчиков. [Исходный код](../../../rtl/transmitter/tdl_tx_sensor_axis.sv) · [План опроса датчиков](../../plans/transmitter/tx_i2c_sensor_plan.md) · [Планировщик опроса](tdl_tx_sensor_poll.md)
 
 ## Порты
 
@@ -71,6 +71,7 @@
 
 ## Связанные документы
 
+- [Модульный стенд Questa](../../../dbg/tb/transmitter/block/tdl_tx_sensor_axis/run/Makefile).
 - [Планировщик опроса](tdl_tx_sensor_poll.md).
 - [Чтение LM75AD](tdl_lm75a_reader.md).
 - [Входной AXI-Stream FIFO](../common/axis_input_fifo.md).

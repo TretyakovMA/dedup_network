@@ -15,8 +15,8 @@ module spi_tx_regs_wrapper_tb_top;
     tx_regs_pkg::tx_regs__out_t hwif_out;
 
     spi_interface spi_if(clk_if.clk, rst_if.rst);
-    logic spi_irq, spi_addr_err_event;
-    spi_irq_check_if irq_if(clk_if.clk, rst_if.rst, spi_irq);
+    logic spi_addr_err_event;
+    spi_irq_check_if irq_if(clk_if.clk, rst_if.rst, spi_if.spi_irq);
     bit test_passed = 0;
 
     spi_tx_regs_wrapper dut(
@@ -26,7 +26,7 @@ module spi_tx_regs_wrapper_tb_top;
         .spi_cs_n(spi_if.cs_n),
         .spi_mosi(spi_if.mosi),
         .spi_miso(spi_if.miso),
-        .spi_irq (spi_irq),
+        .spi_irq (spi_if.spi_irq),
         .spi_addr_err_event(spi_addr_err_event),
         .hwif_in (hwif_in),
         .hwif_out(hwif_out)
@@ -70,6 +70,7 @@ module spi_tx_regs_wrapper_tb_top;
         uvm_config_db #(virtual interface spi_interface.driver)::set(null, "uvm_test_top.env.spi_agent.driver", "vif", spi_if);
         uvm_config_db #(virtual interface spi_interface.monitor)::set(null, "uvm_test_top.env.spi_agent.write_monitor", "vif", spi_if);
         uvm_config_db #(virtual interface spi_interface.monitor)::set(null, "uvm_test_top.env.spi_agent.read_monitor", "vif", spi_if);
+        uvm_config_db #(virtual interface spi_interface.irq_monitor)::set(null, "uvm_test_top.env.spi_agent.irq_monitor", "vif", spi_if);
         uvm_config_db #(virtual spi_irq_check_if.monitor)::set(null, "uvm_test_top", "irq_vif", irq_if);
 
         uvm_top.finish_on_completion = 0;

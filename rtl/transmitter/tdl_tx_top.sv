@@ -1,6 +1,6 @@
 `ifndef TDL_TX_TOP
 `define TDL_TX_TOP
-// Соединяет тракт AXI-Stream → дедупликация → SDR с управлением и статистикой SPI/CSR.
+// Опрос датчиков I2C, дедупликация и передача по SDR с управлением через SPI.
 module tdl_tx_top #(
     parameter int DATA_WIDTH = 32,
     parameter int FIFO_DEPTH = 16,
@@ -10,11 +10,9 @@ module tdl_tx_top #(
     input  logic                  clk,
     input  logic                  rst_n,
 
-    // Входные данные от PHY
-    input  logic [DATA_WIDTH-1:0] s_axis_tdata,
-    input  logic                  s_axis_tvalid,
-    output logic                  s_axis_tready,
-    input  logic                  s_axis_tlast, // Зарезервирован для границ пакетов
+    // Общая шина датчиков с открытым стоком
+    inout  wire                   i2c_scl,
+    inout  wire                   i2c_sda,
 
     // Однобитный SDR-интерфейс приемника
     output logic                  sdr_data,
@@ -37,6 +35,36 @@ module tdl_tx_top #(
     logic [31:0]               policy_cfg;
     logic [15:0]               sdr_clk_div;
     logic [7:0]                hit_rate_thresh;
+
+    // Настройки опроса, состояние шины и события I2C.
+    logic             i2c_en, i2c_poll_en;
+    logic [15:0]      i2c_clk_div;
+    logic [7:0]       i2c_timeout, i2c_poll_period;
+    logic [3:0]       i2c_sensor_en;
+    logic [3:0][6:0]  i2c_sensor_addr;
+    logic             scl_drive_low, sda_drive_low;
+    logic             i2c_busy, i2c_poll_paused, i2c_bus_recovery, i2c_bus_err_event;
+    logic [3:0]       i2c_nack_event, i2c_timeout_event;
+
+    // Байтовые команды мастера и запросы чтения датчика.
+    tdl_i2c_pkg::i2c_cmd_op_t     i2c_cmd_op;
+    tdl_i2c_pkg::i2c_rsp_status_t i2c_rsp_status;
+    logic       i2c_cmd_valid, i2c_cmd_ready, i2c_cmd_read_ack;
+    logic [7:0] i2c_cmd_wdata, i2c_rsp_rdata;
+    logic       i2c_rsp_valid, i2c_rsp_ready;
+
+    logic        sensor_req_valid, sensor_req_ready;
+    logic [6:0]  sensor_req_addr;
+    logic        sensor_result_valid, sensor_result_ready;
+    logic [15:0] sensor_result_data;
+    logic        sensor_result_nack, sensor_result_timeout, sensor_result_bus_err;
+
+    logic        sample_valid, sample_ready;
+    logic [1:0]  sample_slot;
+    logic [15:0] sample_raw;
+    wire [31:0]  sensor_tdata;
+    wire         sensor_tvalid;
+    logic        sensor_tready;
 
     // Входное FIFO и состояние контроллера.
     logic                  fifo_empty;
@@ -107,10 +135,102 @@ module tdl_tx_top #(
     logic        spi_addr_err_event;
     logic        spi_addr_err;
 
-    assign axis_accept   = rst_n && s_axis_tvalid && s_axis_tready;
+    assign i2c_scl = scl_drive_low ? 1'b0 : 1'bz;
+    assign i2c_sda = sda_drive_low ? 1'b0 : 1'bz;
+    assign axis_accept   = rst_n && sensor_tvalid && sensor_tready;
     // При дедупликации новый захват ждёт готовности поиска и политики. Bypass обходит это условие.
     assign backend_ready = lookup_req_ready && policy_req_ready;
     assign tx_busy = !fifo_empty || controller_busy || policy_busy || sdr_desc_valid || serializer_busy;
+
+    tdl_i2c_master u_tdl_i2c_master (
+        .clk           (clk),
+        .rst_n         (rst_n),
+        .enable        (i2c_en),
+        .clk_div       (i2c_clk_div),
+        .timeout_scl   (i2c_timeout),
+        .cmd_valid     (i2c_cmd_valid),
+        .cmd_ready     (i2c_cmd_ready),
+        .cmd_op        (i2c_cmd_op),
+        .cmd_wdata     (i2c_cmd_wdata),
+        .cmd_read_ack  (i2c_cmd_read_ack),
+        .rsp_valid     (i2c_rsp_valid),
+        .rsp_ready     (i2c_rsp_ready),
+        .rsp_status    (i2c_rsp_status),
+        .rsp_rdata     (i2c_rsp_rdata),
+        .scl_i         (i2c_scl),
+        .sda_i         (i2c_sda),
+        .scl_drive_low (scl_drive_low),
+        .sda_drive_low (sda_drive_low),
+        .bus_free      (),
+        .busy          (),
+        .bus_recovery  (i2c_bus_recovery),
+        .bus_err_event (i2c_bus_err_event)
+    );
+
+    tdl_lm75a_reader u_tdl_lm75a_reader (
+        .clk            (clk),
+        .rst_n          (rst_n),
+        .busy           (),
+        .req_valid      (sensor_req_valid),
+        .req_ready      (sensor_req_ready),
+        .req_addr       (sensor_req_addr),
+        .result_valid   (sensor_result_valid),
+        .result_ready   (sensor_result_ready),
+        .result_data    (sensor_result_data),
+        .result_nack    (sensor_result_nack),
+        .result_timeout (sensor_result_timeout),
+        .result_bus_err (sensor_result_bus_err),
+        .cmd_valid      (i2c_cmd_valid),
+        .cmd_ready      (i2c_cmd_ready),
+        .cmd_op         (i2c_cmd_op),
+        .cmd_wdata      (i2c_cmd_wdata),
+        .cmd_read_ack   (i2c_cmd_read_ack),
+        .rsp_valid      (i2c_rsp_valid),
+        .rsp_ready      (i2c_rsp_ready),
+        .rsp_status     (i2c_rsp_status),
+        .rsp_rdata      (i2c_rsp_rdata)
+    );
+
+    tdl_tx_sensor_poll u_tdl_tx_sensor_poll (
+        .clk            (clk),
+        .rst_n          (rst_n),
+        .i2c_en         (i2c_en),
+        .poll_en        (i2c_poll_en),
+        .sensor_en      (i2c_sensor_en),
+        .sensor_addr    (i2c_sensor_addr),
+        .poll_period    (i2c_poll_period),
+        .req_valid      (sensor_req_valid),
+        .req_ready      (sensor_req_ready),
+        .req_addr       (sensor_req_addr),
+        .result_valid   (sensor_result_valid),
+        .result_ready   (sensor_result_ready),
+        .result_data    (sensor_result_data),
+        .result_nack    (sensor_result_nack),
+        .result_timeout (sensor_result_timeout),
+        .result_bus_err (sensor_result_bus_err),
+        .sample_valid   (sample_valid),
+        .sample_ready   (sample_ready),
+        .sample_slot    (sample_slot),
+        .sample_raw     (sample_raw),
+        .fifo_ready     (sensor_tready),
+        .poll_busy      (i2c_busy),
+        .poll_paused    (i2c_poll_paused),
+        .nack_event     (i2c_nack_event),
+        .timeout_event  (i2c_timeout_event)
+    );
+
+    tdl_tx_sensor_axis u_tdl_tx_sensor_axis (
+        .clk           (clk),
+        .rst_n         (rst_n),
+        .sample_valid  (sample_valid),
+        .sample_ready  (sample_ready),
+        .sample_slot   (sample_slot),
+        .sample_raw    (sample_raw),
+        .m_axis_tdata  (sensor_tdata),
+        .m_axis_tvalid (sensor_tvalid),
+        .m_axis_tready (sensor_tready),
+        .m_axis_tlast  ()
+    );
 
     axis_input_fifo #(
         .WIDTH(DATA_WIDTH),
@@ -118,9 +238,9 @@ module tdl_tx_top #(
     ) u_axis_input_fifo (
         .clk    (clk),
         .rst_n  (rst_n),
-        .tdata  (s_axis_tdata),
-        .tvalid (s_axis_tvalid),
-        .tready (s_axis_tready),
+        .tdata  (sensor_tdata),
+        .tvalid (sensor_tvalid),
+        .tready (sensor_tready),
         .r_en   (fifo_r_en),
         .r_data (fifo_r_data),
         .empty  (fifo_empty),
@@ -303,11 +423,24 @@ module tdl_tx_top #(
         .aging_event      (aging_event),
         .high_hit_rate    (high_hit_rate),
         .spi_addr_err     (spi_addr_err),
+        .i2c_nack_event   (i2c_nack_event),
+        .i2c_timeout_event(i2c_timeout_event),
+        .i2c_bus_err_event(i2c_bus_err_event),
+        .i2c_busy         (i2c_busy),
+        .i2c_poll_paused  (i2c_poll_paused),
+        .i2c_bus_recovery (i2c_bus_recovery),
         .tx_en            (tx_en),
         .bypass_en        (bypass_en),
         .policy_cfg       (policy_cfg),
         .sdr_clk_div      (sdr_clk_div),
-        .hit_rate_thresh  (hit_rate_thresh)
+        .hit_rate_thresh  (hit_rate_thresh),
+        .i2c_en           (i2c_en),
+        .i2c_poll_en      (i2c_poll_en),
+        .i2c_clk_div      (i2c_clk_div),
+        .i2c_timeout      (i2c_timeout),
+        .i2c_poll_period  (i2c_poll_period),
+        .i2c_sensor_en    (i2c_sensor_en),
+        .i2c_sensor_addr  (i2c_sensor_addr)
     );
 
     spi_tx_regs_wrapper u_spi_tx_regs_wrapper (

@@ -21,12 +21,26 @@ module tdl_tx_reg_bridge (
     input  logic                      aging_event,
     input  logic                      high_hit_rate,
     input  logic                      spi_addr_err,
+    input  logic [3:0]                i2c_nack_event,
+    input  logic [3:0]                i2c_timeout_event,
+    input  logic                      i2c_bus_err_event,
+    input  logic                      i2c_busy,
+    input  logic                      i2c_poll_paused,
+    input  logic                      i2c_bus_recovery,
 
     output logic                      tx_en,
     output logic                      bypass_en,
     output logic [31:0]               policy_cfg,
     output logic [15:0]               sdr_clk_div,
-    output logic [7:0]                hit_rate_thresh
+    output logic [7:0]                hit_rate_thresh,
+
+    output logic                      i2c_en,
+    output logic                      i2c_poll_en,
+    output logic [15:0]               i2c_clk_div,
+    output logic [7:0]                i2c_timeout,
+    output logic [7:0]                i2c_poll_period,
+    output logic [3:0]                i2c_sensor_en,
+    output logic [3:0][6:0]           i2c_sensor_addr
 );
     import tdl_tx_pkg::*;
 
@@ -40,6 +54,17 @@ module tdl_tx_reg_bridge (
     assign sdr_clk_div     = {hwif_out.SDR_CLK_DIV_HI.val.value, hwif_out.SDR_CLK_DIV_LO.val.value};
     assign hit_rate_thresh = hwif_out.HIT_RATE_THRESH_REG.thresh_val.value;
     assign policy_cfg      = cfg;
+
+    assign i2c_en             = hwif_out.I2C_CTRL_REG.i2c_en.value;
+    assign i2c_poll_en        = hwif_out.I2C_CTRL_REG.poll_en.value;
+    assign i2c_clk_div        = {hwif_out.I2C_CLK_DIV_HI.val.value, hwif_out.I2C_CLK_DIV_LO.val.value};
+    assign i2c_timeout        = hwif_out.I2C_TIMEOUT_REG.val.value;
+    assign i2c_poll_period    = hwif_out.I2C_POLL_PERIOD_REG.period.value;
+    assign i2c_sensor_en      = hwif_out.I2C_SENSOR_EN.sensor_en.value;
+    assign i2c_sensor_addr[0] = hwif_out.I2C_SENSOR_ADDR0.addr.value;
+    assign i2c_sensor_addr[1] = hwif_out.I2C_SENSOR_ADDR1.addr.value;
+    assign i2c_sensor_addr[2] = hwif_out.I2C_SENSOR_ADDR2.addr.value;
+    assign i2c_sensor_addr[3] = hwif_out.I2C_SENSOR_ADDR3.addr.value;
 
     // Активная пара ALGO_SEL/N_prob берётся из снимка после первого pop.
     // Настройки обслуживания остаются доступны для обновления по протоколу покоя.
@@ -85,13 +110,29 @@ module tdl_tx_reg_bridge (
         hwif_in.INT_STATUS_REG.high_hit_rate.hwset = high_hit_rate;
         hwif_in.INT_STATUS_REG.spi_addr_err.hwset  = spi_addr_err;
 
-        // Базовый тракт принимает AXI-Stream, поэтому аппаратные входы I²C зафиксированы в нуле.
-        hwif_in.INT_STATUS_REG.i2c_nack.hwset      = 1'b0;
-        hwif_in.INT_STATUS_REG.i2c_timeout.hwset   = 1'b0;
-        hwif_in.INT_STATUS_REG.i2c_bus_err.hwset   = 1'b0;
-        hwif_in.I2C_STATUS_REG.busy.next         = 1'b0;
-        hwif_in.I2C_STATUS_REG.poll_paused.next  = 1'b0;
-        hwif_in.I2C_STATUS_REG.bus_recovery.next = 1'b0;
+        hwif_in.I2C_SENSOR_ERR_REG.nack_0.hwset    = i2c_nack_event[0];
+        hwif_in.I2C_SENSOR_ERR_REG.nack_1.hwset    = i2c_nack_event[1];
+        hwif_in.I2C_SENSOR_ERR_REG.nack_2.hwset    = i2c_nack_event[2];
+        hwif_in.I2C_SENSOR_ERR_REG.nack_3.hwset    = i2c_nack_event[3];
+        hwif_in.I2C_SENSOR_ERR_REG.timeout_0.hwset = i2c_timeout_event[0];
+        hwif_in.I2C_SENSOR_ERR_REG.timeout_1.hwset = i2c_timeout_event[1];
+        hwif_in.I2C_SENSOR_ERR_REG.timeout_2.hwset = i2c_timeout_event[2];
+        hwif_in.I2C_SENSOR_ERR_REG.timeout_3.hwset = i2c_timeout_event[3];
+
+        // Сводки читаются из фактического состояния масок, включая очистку по W1C.
+        hwif_in.INT_STATUS_REG.i2c_nack.next = |{
+            hwif_out.I2C_SENSOR_ERR_REG.nack_3.value, hwif_out.I2C_SENSOR_ERR_REG.nack_2.value,
+            hwif_out.I2C_SENSOR_ERR_REG.nack_1.value, hwif_out.I2C_SENSOR_ERR_REG.nack_0.value
+        };
+        hwif_in.INT_STATUS_REG.i2c_timeout.next = |{
+            hwif_out.I2C_SENSOR_ERR_REG.timeout_3.value, hwif_out.I2C_SENSOR_ERR_REG.timeout_2.value,
+            hwif_out.I2C_SENSOR_ERR_REG.timeout_1.value, hwif_out.I2C_SENSOR_ERR_REG.timeout_0.value
+        };
+        hwif_in.INT_STATUS_REG.i2c_bus_err.hwset = i2c_bus_err_event;
+
+        hwif_in.I2C_STATUS_REG.busy.next         = i2c_busy;
+        hwif_in.I2C_STATUS_REG.poll_paused.next  = i2c_poll_paused;
+        hwif_in.I2C_STATUS_REG.bus_recovery.next = i2c_bus_recovery;
         hwif_in.I2C_STATUS_REG.reserved.next     = '0;
     end
 

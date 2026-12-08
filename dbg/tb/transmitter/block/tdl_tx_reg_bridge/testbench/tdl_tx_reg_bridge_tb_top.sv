@@ -9,7 +9,8 @@ module tdl_tx_reg_bridge_tb_top;
     localparam addr_t CTRL = 'h00, MODE = 'h01, AGING_LO = 'h02, AGING_HI = 'h03,
                       BF_CTRL = 'h04, SLRU_CFG = 'h05, CMD = 'h06, STATUS = 'h07,
                       INT_STATUS = 'h09, HIT_RATE = 'h0b, SDR_DIV_LO = 'h20,
-                      SDR_DIV_HI = 'h21, I2C_STATUS = 'h2a;
+                      SDR_DIV_HI = 'h21, I2C_STATUS = 'h2a, I2C_POLL_PERIOD = 'h2c,
+                      I2C_SENSOR_ERR = 'h2d;
 
     logic clk = 1'b0;
     logic rst_n = 1'b0;
@@ -22,6 +23,8 @@ module tdl_tx_reg_bridge_tb_top;
     logic word_take, fifo_empty, fifo_full, tx_busy;
     logic [31:0] cnt_total_words, cnt_key_frames, cnt_raw_frames, cnt_sync_frames, cnt_bf_filtered;
     logic fifo_full_event, aging_event, high_hit_rate, spi_addr_err;
+    logic [3:0] i2c_nack_event, i2c_timeout_event;
+    logic i2c_bus_err_event;
     logic tx_en, bypass_en;
     logic [31:0] policy_cfg;
     logic [15:0] sdr_clk_div;
@@ -67,11 +70,24 @@ module tdl_tx_reg_bridge_tb_top;
         .aging_event    (aging_event),
         .high_hit_rate   (high_hit_rate),
         .spi_addr_err   (spi_addr_err),
+        .i2c_nack_event   (i2c_nack_event),
+        .i2c_timeout_event(i2c_timeout_event),
+        .i2c_bus_err_event(i2c_bus_err_event),
+        .i2c_busy         (1'b0),
+        .i2c_poll_paused  (1'b0),
+        .i2c_bus_recovery (1'b0),
         .tx_en          (tx_en),
         .bypass_en      (bypass_en),
         .policy_cfg     (policy_cfg),
         .sdr_clk_div    (sdr_clk_div),
-        .hit_rate_thresh(hit_rate_thresh)
+        .hit_rate_thresh(hit_rate_thresh),
+        .i2c_en          (),
+        .i2c_poll_en     (),
+        .i2c_clk_div     (),
+        .i2c_timeout     (),
+        .i2c_poll_period (),
+        .i2c_sensor_en   (),
+        .i2c_sensor_addr ()
     );
 
     always #(CLK_PERIOD / 2) clk = ~clk;
@@ -89,6 +105,7 @@ module tdl_tx_reg_bridge_tb_top;
         fifo_empty = 1'b1;
         {cnt_total_words, cnt_key_frames, cnt_raw_frames, cnt_sync_frames, cnt_bf_filtered} = '0;
         {fifo_full_event, aging_event, high_hit_rate, spi_addr_err} = '0;
+        {i2c_timeout_event, i2c_nack_event, i2c_bus_err_event} = '0;
         tick();
         @(negedge clk);
         rst_n = 1'b1;
@@ -99,7 +116,9 @@ module tdl_tx_reg_bridge_tb_top;
         input addr_t addr,
         input logic [7:0] data,
         input bit expected_error = 0,
-        input logic [3:0] simultaneous_events = '0
+        input logic [3:0] simultaneous_events = '0,
+        input logic [7:0] simultaneous_i2c_errors = '0,
+        input bit simultaneous_bus_error = 0
     );
         @(negedge clk);
         cpu_addr    = addr;
@@ -107,12 +126,15 @@ module tdl_tx_reg_bridge_tb_top;
         cpu_wr      = 1'b1;
         cpu_req     = 1'b1;
         {fifo_full_event, aging_event, high_hit_rate, spi_addr_err} = simultaneous_events;
+        {i2c_timeout_event, i2c_nack_event} = simultaneous_i2c_errors;
+        i2c_bus_err_event = simultaneous_bus_error;
         #1ns;
         if ({wr_stall, wr_ack, wr_err} !== {2'b01, expected_error})
             $fatal(1, "CSR write to 0x%02h failed", addr);
         tick();
         cpu_req = 1'b0;
         {fifo_full_event, aging_event, high_hit_rate, spi_addr_err} = '0;
+        {i2c_timeout_event, i2c_nack_event, i2c_bus_err_event} = '0;
         checked_accesses++;
     endtask
 
@@ -268,11 +290,40 @@ module tdl_tx_reg_bridge_tb_top;
         expect_csr(INT_STATUS, 8'h00);
     endtask
 
-    task automatic test_address_errors_and_shadow();
+    task automatic test_i2c_registers();
         expect_csr(6'h2b, 8'h40);
-        expect_csr(6'h2c, 8'h00, 1);
+        expect_csr(I2C_POLL_PERIOD, 8'h14);
+        expect_csr(I2C_SENSOR_ERR, 8'h00);
+        write_csr(I2C_POLL_PERIOD, 8'h00);
+        expect_csr(I2C_POLL_PERIOD, 8'h00);
+        write_csr(I2C_POLL_PERIOD, 8'hff);
+        expect_csr(I2C_POLL_PERIOD, 8'hff);
+
+        write_csr(I2C_SENSOR_ERR, 8'h00, 0, '0, 8'hff);
+        expect_csr(I2C_SENSOR_ERR, 8'hff);
+        expect_csr(INT_STATUS, 8'h60);
+        write_csr(INT_STATUS, 8'he0, 0, '0, '0, 1);
+        expect_csr(INT_STATUS, 8'he0);
+        expect_csr(I2C_SENSOR_ERR, 8'hff);
+
+        // Слоты с новым событием остаются установленными, остальные очищаются.
+        write_csr(I2C_SENSOR_ERR, 8'hff, 0, '0, 8'h51);
+        expect_csr(I2C_SENSOR_ERR, 8'h51);
+        expect_csr(INT_STATUS, 8'he0);
+        write_csr(I2C_SENSOR_ERR, 8'h01);
+        expect_csr(I2C_SENSOR_ERR, 8'h50);
+        expect_csr(INT_STATUS, 8'hc0);
+        write_csr(INT_STATUS, 8'hc0);
+        expect_csr(INT_STATUS, 8'h40);
+        write_csr(I2C_SENSOR_ERR, 8'h50);
+        expect_csr(I2C_SENSOR_ERR, 8'h00);
+        expect_csr(INT_STATUS, 8'h00);
+    endtask
+
+    task automatic test_address_errors_and_shadow();
+        expect_csr(6'h2e, 8'h00, 1);
         expect_csr(6'h3f, 8'h00, 1);
-        write_csr(6'h2c, 8'hff, 1);
+        write_csr(6'h2e, 8'hff, 1);
         write_csr(6'h3f, 8'hff, 1);
         write_csr(STATUS, 8'hff);
         expect_csr(STATUS, 8'h01);
@@ -346,6 +397,7 @@ module tdl_tx_reg_bridge_tb_top;
         reset_dut();
         test_configuration();
         test_hwif_readback();
+        test_i2c_registers();
         test_address_errors_and_shadow();
         test_tinylfu_reconfiguration();
         test_passed = 1'b1;
