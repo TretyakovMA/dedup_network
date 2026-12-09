@@ -1,8 +1,8 @@
 `ifndef TX_PKG
 `define TX_PKG
 
-`include "interfaces/axis_interface.sv"
 `include "interfaces/sdr_interface.sv"
+`include "interfaces/i2c_interface.sv"
 
 package tx_pkg;
     timeunit 1ns;
@@ -28,19 +28,21 @@ package tx_pkg;
     `include "configs/tx_config.sv"
 
     // items
-    `include "items/axis_transaction.sv"
     `include "items/sdr_transaction.sv"
     `include "items/sdr_ready_item.sv"
+    `include "items/i2c_transaction.sv"
+    `include "items/i2c_transfer_item.sv"
     
     // agents
-    `include "agents/axis_agent/axis_driver.sv"
-    `include "agents/axis_agent/axis_monitor.sv"
-    `include "agents/axis_agent/axis_agent.sv"
-
+    `include "agents/sdr_agent/sdr_sequencer.sv"
     `include "agents/sdr_agent/sdr_driver.sv"
     `include "agents/sdr_agent/sdr_monitor.sv"
     `include "agents/sdr_agent/sdr_agent.sv"
 
+    `include "agents/i2c_agent/i2c_sequencer.sv"
+    `include "agents/i2c_agent/i2c_monitor.sv"
+    `include "agents/i2c_agent/i2c_driver.sv"
+    `include "agents/i2c_agent/i2c_agent.sv"
 
     // Reference policies
     `include "scoreboard/policies/tx_dedup_policy.sv"
@@ -59,7 +61,8 @@ package tx_pkg;
     // sequences
     `include "sequences/tx_base_seq.sv"
     `include "sequences/tx_config_seq.sv"
-    `include "sequences/tx_axis_traffic_seq.sv"
+    `include "sequences/tx_i2c_rsp_seq.sv"
+    `include "sequences/tx_sdr_traffic_seq.sv"
 
     // tests
     `include "tests/tx_base_test.sv"

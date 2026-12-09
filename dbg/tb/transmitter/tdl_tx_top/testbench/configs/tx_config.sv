@@ -3,8 +3,8 @@
 class tx_config extends uvm_object;
     `uvm_object_utils(tx_config)
 
-    agent_config       axis_agent_cfg;
     agent_config       sdr_agent_cfg;
+    agent_config       i2c_agent_cfg;
     spi_config         spi_agent_cfg;
 
     clock_uvc_config   clk_cfg;
@@ -30,12 +30,22 @@ class tx_config extends uvm_object;
     rand bit           irq_aging_event_en   = 1'b0;
     rand bit           irq_high_hit_rate_en = 1'b0;
     rand bit           irq_spi_addr_err_en  = 1'b0;
+    rand bit [6:0]     i2c_sensor_addrs[]   = '{7'h48};
+    bit                i2c_en               = 1'b0;
+    bit [7:0]          i2c_poll_period      = 8'h14;
+
+    constraint i2c_sensor_addrs_c {
+        i2c_sensor_addrs.size() inside {[1:4]};
+        foreach (i2c_sensor_addrs[i])
+            i2c_sensor_addrs[i] inside {[7'h48:7'h4f]};
+        unique {i2c_sensor_addrs};
+    }
 
     function new(string name = "tx_config");
         super.new(name);
 
-        axis_agent_cfg = agent_config::type_id::create("axis_agent_cfg");
         sdr_agent_cfg  = agent_config::type_id::create("sdr_agent_cfg");
+        i2c_agent_cfg  = agent_config::type_id::create("i2c_agent_cfg");
         spi_agent_cfg  = spi_config::type_id::create("spi_agent_cfg");
     endfunction
 

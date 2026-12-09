@@ -70,7 +70,7 @@ class sdr_monitor extends uvm_monitor;
     endtask
 
     task handle_reset();
-        @(posedge vif.rst_n);
+        @(negedge vif.rst_n);
     endtask
 
     task run_phase(uvm_phase phase);

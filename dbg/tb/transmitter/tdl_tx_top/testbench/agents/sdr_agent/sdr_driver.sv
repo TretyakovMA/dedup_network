@@ -44,7 +44,7 @@ class sdr_driver extends uvm_driver #(sdr_ready_item);
     endtask
 
     task handle_reset();
-        @(posedge vif.rst_n);
+        @(negedge vif.rst_n);
 
         vif.sdr_ready <= 1'b1;
 

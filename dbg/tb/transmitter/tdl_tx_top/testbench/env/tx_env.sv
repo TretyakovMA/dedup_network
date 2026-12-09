@@ -11,7 +11,7 @@ class tx_env extends uvm_env;
 
     spi_agent          spi_agent_h;
     sdr_agent          sdr_agent_h;
-    axis_agent         axis_agent_h;
+    i2c_agent          i2c_agent_h;
     
     tx_scoreboard      scoreboard;
 
@@ -32,10 +32,10 @@ class tx_env extends uvm_env;
 
         uvm_config_db #(spi_config)::set(this, "spi_agent_h",  "spi_config", cfg.spi_agent_cfg);
         uvm_config_db #(agent_config)::set(this, "sdr_agent_h",  "cfg", cfg.sdr_agent_cfg);
-        uvm_config_db #(agent_config)::set(this, "axis_agent_h", "cfg", cfg.axis_agent_cfg);
+        uvm_config_db #(agent_config)::set(this, "i2c_agent_h", "cfg", cfg.i2c_agent_cfg);
         spi_agent_h   = spi_agent::type_id::create("spi_agent_h", this);
         sdr_agent_h   = sdr_agent::type_id::create("sdr_agent_h", this);
-        axis_agent_h  = axis_agent::type_id::create("axis_agent_h", this);
+        i2c_agent_h   = i2c_agent::type_id::create("i2c_agent_h", this);
 
         clk_agent     = clock_uvc_agent::type_id::create("clk_agent", this);
         clk_agent.cfg = cfg.clk_cfg;
@@ -67,12 +67,12 @@ class tx_env extends uvm_env;
             .adapter(adapter)
         );
         
-        axis_agent_h.monitor.ap.connect(scoreboard.ref_model.axis_fifo.analysis_export);
         spi_agent_h.write_monitor.ap.connect(scoreboard.ref_model.spi_ap);
         spi_agent_h.read_monitor.req_ap.connect(scoreboard.ref_model.spi_ap);
         spi_agent_h.read_monitor.ap.connect(scoreboard.spi_ap);
         spi_agent_h.irq_monitor.ap.connect(scoreboard.spi_irq_ap);
         sdr_agent_h.monitor.ap.connect(scoreboard.sdr_ap);
+        i2c_agent_h.monitor.ap.connect(scoreboard.ref_model.i2c_fifo.analysis_export);
     endfunction: connect_phase
 endclass
 `endif

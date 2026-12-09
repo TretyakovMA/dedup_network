@@ -27,12 +27,12 @@ make -C dbg/tb/transmitter/tdl_tx_top/run tx_bypass_test SEED=1
 make -C dbg/tb/transmitter/tdl_tx_top/run tx_tinylfu_bf_test SEED=1
 ```
 
-`help` показывает цели стенда. Список включает проверку регистров, Bypass, все четыре политики словаря и варианты трафика с разными настройками SDR. `make run` в этом стенде запускает `tx_base_test`. [Список целей и параметры сценариев](tb/transmitter/tdl_tx_top/run/testlist.inc)
+`help` показывает цели стенда. Список включает проверку регистров и базовый опрос двух LM75AD в режимах Bypass и дедупликации. `make run` в этом стенде запускает `tx_base_test`. [Список целей и параметры сценариев](tb/transmitter/tdl_tx_top/run/testlist.inc)
 
-Для собственного сценария передайте параметры в `PLUSARGS` цели `tx_traffic_test`. Например, эта команда запускает SLRU с плотным трафиком.
+Чтобы запустить базовый опрос с SLRU и задать размер защищённого сегмента, передайте настройки через `PLUSARGS`.
 
 ```sh
-make -C dbg/tb/transmitter/tdl_tx_top/run tx_traffic_test SEED=1 PLUSARGS="+ALGO=SLRU +DENSE_TRAFFIC"
+make -C dbg/tb/transmitter/tdl_tx_top/run tx_traffic_test SEED=1 PLUSARGS="+ALGO=SLRU +SLRU_THRESH=64"
 ```
 
 ## Параметры запуска и результаты

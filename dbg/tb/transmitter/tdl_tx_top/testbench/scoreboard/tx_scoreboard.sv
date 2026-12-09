@@ -14,7 +14,7 @@ class tx_scoreboard extends uvm_scoreboard;
     `uvm_analysis_imp_decl(_exp_sdr)
 
     uvm_analysis_imp_spi #(spi_transaction, tx_scoreboard)       spi_ap;
-    uvm_analysis_imp_spi_irq #(bit, tx_scoreboard)                spi_irq_ap;
+    uvm_analysis_imp_spi_irq #(bit, tx_scoreboard)               spi_irq_ap;
     uvm_analysis_imp_sdr #(sdr_transaction, tx_scoreboard)       sdr_ap;
     uvm_analysis_imp_exp_spi #(spi_transaction, tx_scoreboard)   exp_spi_ap;
     uvm_analysis_imp_exp_sdr #(sdr_transaction, tx_scoreboard)   exp_sdr_ap;

@@ -16,8 +16,7 @@ module tdl_tx_top_tb;
 
     sdr_interface                   sdr_if(clk_if.clk, rst_if.rst);
     spi_interface                   spi_if(clk_if.clk, rst_if.rst);
-    axis_interface#(DATA_WIDTH)     axis_if(clk_if.clk, rst_if.rst);
-    tri1 i2c_scl, i2c_sda;
+    i2c_interface                   i2c_if(clk_if.clk, rst_if.rst);
 
     tdl_tx_top #(
         .DATA_WIDTH(DATA_WIDTH),
@@ -27,8 +26,8 @@ module tdl_tx_top_tb;
         .clk   (clk_if.clk),
         .rst_n (rst_if.rst),
 
-        .i2c_scl (i2c_scl),
-        .i2c_sda (i2c_sda),
+        .i2c_scl (i2c_if.scl),
+        .i2c_sda (i2c_if.sda),
 
         .sdr_data (sdr_if.sdr_data),
         .sdr_clk  (sdr_if.sdr_clk),
@@ -41,16 +40,9 @@ module tdl_tx_top_tb;
         .spi_irq (spi_if.spi_irq)
     );
 
-    // Существующие тесты дедупликации подают слова прямо на вход FIFO.
-    assign axis_if.tready = dut.sensor_tready;
-    initial begin
-        force dut.sensor_tdata  = axis_if.tdata;
-        force dut.sensor_tvalid = axis_if.tvalid;
-    end
-
     initial begin
         automatic clock_uvc_config clk_config = clock_uvc_config::type_id::create("clk_config");
-        clk_config.set_period(10, CLOCK_UVC_TIME_NS);
+        clk_config.set_period(20, CLOCK_UVC_TIME_NS);
 		clk_config.vif = clk_if;
         uvm_config_db#(clock_uvc_config)::set(null, "", "clk_config", clk_config);
     end
@@ -72,8 +64,8 @@ module tdl_tx_top_tb;
 
         uvm_config_db #(virtual interface sdr_interface.monitor)::set(null, "uvm_test_top.env.sdr_agent_h.monitor", "vif", sdr_if);
         uvm_config_db #(virtual interface sdr_interface.driver)::set(null, "uvm_test_top.env.sdr_agent_h.driver", "vif", sdr_if);
-        uvm_config_db #(virtual interface axis_interface.monitor)::set(null, "uvm_test_top.env.axis_agent_h.monitor", "vif", axis_if);
-        uvm_config_db #(virtual interface axis_interface.driver)::set(null, "uvm_test_top.env.axis_agent_h.driver", "vif", axis_if);
+        uvm_config_db #(virtual interface i2c_interface.monitor)::set(null, "uvm_test_top.env.i2c_agent_h.monitor", "vif", i2c_if);
+        uvm_config_db #(virtual interface i2c_interface.driver)::set(null, "uvm_test_top.env.i2c_agent_h.driver", "vif", i2c_if);
 
         run_test();
     end

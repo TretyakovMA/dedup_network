@@ -9,7 +9,7 @@ class tx_ref_model extends uvm_component;
 
     `uvm_analysis_imp_decl(_spi)
 
-    uvm_tlm_analysis_fifo #(axis_transaction)                 axis_fifo;
+    uvm_tlm_analysis_fifo #(i2c_transaction)                  i2c_fifo;
     uvm_analysis_imp_spi #(spi_transaction, tx_ref_model)     spi_ap;
     uvm_analysis_port #(spi_transaction)                      exp_spi_ap;
     uvm_analysis_port #(sdr_transaction)                      exp_sdr_ap;
@@ -19,7 +19,7 @@ class tx_ref_model extends uvm_component;
 
     function void build_phase(uvm_phase phase);
         super.build_phase(phase);
-        axis_fifo   = new("axis_fifo", this);
+        i2c_fifo    = new("i2c_fifo", this);
         spi_ap      = new("spi_ap", this);
         exp_spi_ap  = new("exp_spi_ap", this);
         exp_sdr_ap  = new("exp_sdr_ap", this);
@@ -35,29 +35,39 @@ class tx_ref_model extends uvm_component;
         `uvm_info(get_name(), {"Get tr: ", tr.convert2string()}, UVM_FULL)
     endfunction
 
-    task reset_phase(uvm_phase phase);
-        axis_fifo.flush();
-    endtask
-
     task post_configure_phase(uvm_phase phase);
         policy = get_policy();
     endtask
 
     task run_phase(uvm_phase phase);
-        axis_transaction axis_item;
+        i2c_transaction  i2c_item;
         sdr_transaction  sdr_item;
+        bit [31:0]       word_data;
+        int              slot;
 
         forever begin
-            axis_fifo.get(axis_item);
+            i2c_fifo.get(i2c_item);
+            if (i2c_item.op != I2C_RD || i2c_item.ack != NACK || i2c_item.data.size() != 2)
+                continue;
+
+            for (slot = 0; slot < cfg.i2c_sensor_addrs.size(); slot++) begin
+                if (cfg.i2c_sensor_addrs[slot] == i2c_item.addr_sensor)
+                    break;
+            end
+            if (slot == cfg.i2c_sensor_addrs.size()) begin
+                `uvm_error(get_name(), $sformatf("Unexpected sensor address 0x%02h", i2c_item.addr_sensor))
+                continue;
+            end
+            word_data = {19'b0, 2'(slot), i2c_item.data[0], i2c_item.data[1][7:5]};
             
             if (cfg.bypass_en) begin
                 sdr_item            = sdr_transaction::type_id::create("sdr_item");
-                sdr_item.data       = axis_item.data;
+                sdr_item.data       = word_data;
                 sdr_item.key        = '0;
                 sdr_item.frame_type = FRAME_RAW;
             end 
             else begin
-                sdr_item = policy.encode(axis_item.data, cfg);
+                sdr_item = policy.encode(word_data, cfg);
             end
             exp_sdr_ap.write(sdr_item);
         end
