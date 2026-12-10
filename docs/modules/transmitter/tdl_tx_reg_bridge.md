@@ -15,17 +15,17 @@
 | `fifo_empty`, `fifo_full` | Вход | По 1 | Состояние FIFO. |
 | `tx_busy` | Вход | 1 | Общая занятость тракта от `tdl_tx_top`, включая обслуживание политики. |
 | `cnt_total_words`, `cnt_key_frames`, `cnt_raw_frames`, `cnt_sync_frames`, `cnt_bf_filtered` | Вход | По 32 | Выходы stats. |
-| `fifo_full_event`, `aging_event`, `high_hit_rate`, `spi_addr_err` | Вход | По 1 | События и условие от stats. |
+| `fifo_full_event`, `aging_event`, `spi_addr_err` | Вход | По 1 | События от stats. |
 | `i2c_nack_event`, `i2c_timeout_event` | Вход | По 4 | События NACK и таймаута, бит `i` соответствует слоту `i`. |
 | `i2c_bus_err_event` | Вход | 1 | Событие ошибки общей шины I²C. |
 | `i2c_busy`, `i2c_poll_paused`, `i2c_bus_recovery` | Вход | По 1 | Текущие статусы планировщика и мастера для `I2C_STATUS_REG`. |
 | `tx_en`, `bypass_en` | Выход | По 1 | CTRL_REG.tx_en/bypass_en.value. |
 | `policy_cfg` | Выход | 32 | Активная конфигурация controller и фасада. |
 | `sdr_clk_div` | Выход | 16 | Делитель для захвата serializer. |
-| `hit_rate_thresh` | Выход | 8 | Порог для stats. |
 | `i2c_en`, `i2c_poll_en` | Выход | По 1 | Разрешения мастера и опроса из `I2C_CTRL_REG`. |
 | `i2c_clk_div` | Выход | 16 | `{I2C_CLK_DIV_HI.VAL, I2C_CLK_DIV_LO.VAL}`. |
 | `i2c_timeout`, `i2c_poll_period` | Выход | По 8 | Порог ожидания SCL и период опроса слота. |
+| `i2c_poll_period_write` | Выход | 1 | Строб `I2C_POLL_PERIOD_REG.period.swmod` на фронте записи CSR. |
 | `i2c_sensor_en`, `i2c_sensor_addr` | Выход | 4 и `[3:0][6:0]` | Маска разрешённых слотов и их адреса. |
 
 ## Логика работы
@@ -42,7 +42,6 @@
 | policy_cfg[15:8] | SLRU_CFG_REG.slru_thresh.value, после первого word_take — сохранённое значение. |
 | policy_cfg[31:16] | {AGING_PERIOD_HI.val.value, AGING_PERIOD_LO.val.value}. |
 | sdr_clk_div | {SDR_CLK_DIV_HI.val.value, SDR_CLK_DIV_LO.val.value}. |
-| hit_rate_thresh | HIT_RATE_THRESH_REG.thresh_val.value. |
 
 Первый `word_take` фиксирует `ALGO_SEL` и `N_prob` до общего сброса, в том числе при первом слове в Bypass. Поздние записи этих полей видны при чтении CSR, но активная пара берётся из сохранённых значений. Допустимость квоты SLRU до захвата слова проверяет фасад. Формат согласован с [tdl_tx_pkg](tdl_tx_pkg.md) и [tdl_tx_policy](tdl_tx_policy.md).
 

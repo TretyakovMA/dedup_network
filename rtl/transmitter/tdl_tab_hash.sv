@@ -26,28 +26,28 @@ module tdl_tab_hash (
 
     // Каждый из четырёх хэшей объединяет XOR-ом выборки из собственных таблиц по байтам слова.
     assign h_bf1_comb =
-        lookup12(BF1_B0, data_in[7:0]) ^
-        lookup12(BF1_B1, data_in[15:8]) ^
-        lookup12(BF1_B2, data_in[23:16]) ^
-        lookup12(BF1_B3, data_in[31:24]);
+        BF1_B0[data_in[7:0]] ^
+        BF1_B1[data_in[15:8]] ^
+        BF1_B2[data_in[23:16]] ^
+        BF1_B3[data_in[31:24]];
 
     assign h_bf2_comb =
-        lookup12(BF2_B0, data_in[7:0]) ^
-        lookup12(BF2_B1, data_in[15:8]) ^
-        lookup12(BF2_B2, data_in[23:16]) ^
-        lookup12(BF2_B3, data_in[31:24]);
+        BF2_B0[data_in[7:0]] ^
+        BF2_B1[data_in[15:8]] ^
+        BF2_B2[data_in[23:16]] ^
+        BF2_B3[data_in[31:24]];
 
     assign h_cms1_comb =
-        lookup8(CMS1_B0, data_in[7:0]) ^
-        lookup8(CMS1_B1, data_in[15:8]) ^
-        lookup8(CMS1_B2, data_in[23:16]) ^
-        lookup8(CMS1_B3, data_in[31:24]);
+        CMS1_B0[data_in[7:0]] ^
+        CMS1_B1[data_in[15:8]] ^
+        CMS1_B2[data_in[23:16]] ^
+        CMS1_B3[data_in[31:24]];
 
     assign h_cms2_comb =
-        lookup8(CMS2_B0, data_in[7:0]) ^
-        lookup8(CMS2_B1, data_in[15:8]) ^
-        lookup8(CMS2_B2, data_in[23:16]) ^
-        lookup8(CMS2_B3, data_in[31:24]);
+        CMS2_B0[data_in[7:0]] ^
+        CMS2_B1[data_in[15:8]] ^
+        CMS2_B2[data_in[23:16]] ^
+        CMS2_B3[data_in[31:24]];
 
     // При остановке потребителя все четыре хэша и out_valid сохраняются вместе.
     always_ff @(posedge clk) begin

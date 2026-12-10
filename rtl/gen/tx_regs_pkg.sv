@@ -5,7 +5,7 @@ package tx_regs_pkg;
 
     localparam TX_REGS_DATA_WIDTH = 8;
     localparam TX_REGS_MIN_ADDR_WIDTH = 6;
-    localparam TX_REGS_SIZE = 'h2e;
+    localparam TX_REGS_SIZE = 'h2d;
 
     typedef struct {
         logic next;
@@ -45,10 +45,6 @@ package tx_regs_pkg;
 
     typedef struct {
         logic hwset;
-    } tx_regs__int_status_reg_t__high_hit_rate__in_t;
-
-    typedef struct {
-        logic hwset;
     } tx_regs__int_status_reg_t__spi_addr_err__in_t;
 
     typedef struct {
@@ -66,7 +62,6 @@ package tx_regs_pkg;
     typedef struct {
         tx_regs__int_status_reg_t__fifo_overflow__in_t fifo_overflow;
         tx_regs__int_status_reg_t__aging_event__in_t aging_event;
-        tx_regs__int_status_reg_t__high_hit_rate__in_t high_hit_rate;
         tx_regs__int_status_reg_t__spi_addr_err__in_t spi_addr_err;
         tx_regs__int_status_reg_t__i2c_nack__in_t i2c_nack;
         tx_regs__int_status_reg_t__i2c_timeout__in_t i2c_timeout;
@@ -276,15 +271,7 @@ package tx_regs_pkg;
 
     typedef struct {
         logic value;
-    } tx_regs__int_enable_reg_t__reserved_1__out_t;
-
-    typedef struct {
-        logic value;
     } tx_regs__int_enable_reg_t__aging_event__out_t;
-
-    typedef struct {
-        logic value;
-    } tx_regs__int_enable_reg_t__high_hit_rate__out_t;
 
     typedef struct {
         logic value;
@@ -304,9 +291,7 @@ package tx_regs_pkg;
 
     typedef struct {
         tx_regs__int_enable_reg_t__fifo_overflow__out_t fifo_overflow;
-        tx_regs__int_enable_reg_t__reserved_1__out_t reserved_1;
         tx_regs__int_enable_reg_t__aging_event__out_t aging_event;
-        tx_regs__int_enable_reg_t__high_hit_rate__out_t high_hit_rate;
         tx_regs__int_enable_reg_t__spi_addr_err__out_t spi_addr_err;
         tx_regs__int_enable_reg_t__i2c_nack__out_t i2c_nack;
         tx_regs__int_enable_reg_t__i2c_timeout__out_t i2c_timeout;
@@ -319,15 +304,7 @@ package tx_regs_pkg;
 
     typedef struct {
         logic value;
-    } tx_regs__int_status_reg_t__reserved_1__out_t;
-
-    typedef struct {
-        logic value;
     } tx_regs__int_status_reg_t__aging_event__out_t;
-
-    typedef struct {
-        logic value;
-    } tx_regs__int_status_reg_t__high_hit_rate__out_t;
 
     typedef struct {
         logic value;
@@ -347,9 +324,7 @@ package tx_regs_pkg;
 
     typedef struct {
         tx_regs__int_status_reg_t__fifo_overflow__out_t fifo_overflow;
-        tx_regs__int_status_reg_t__reserved_1__out_t reserved_1;
         tx_regs__int_status_reg_t__aging_event__out_t aging_event;
-        tx_regs__int_status_reg_t__high_hit_rate__out_t high_hit_rate;
         tx_regs__int_status_reg_t__spi_addr_err__out_t spi_addr_err;
         tx_regs__int_status_reg_t__i2c_nack__out_t i2c_nack;
         tx_regs__int_status_reg_t__i2c_timeout__out_t i2c_timeout;
@@ -378,14 +353,6 @@ package tx_regs_pkg;
         tx_regs__crc_cfg_reg_t__block_size__out_t block_size;
         tx_regs__crc_cfg_reg_t__reserved__out_t reserved;
     } tx_regs__crc_cfg_reg_t__out_t;
-
-    typedef struct {
-        logic [7:0] value;
-    } tx_regs__hit_rate_thresh_reg_t__thresh_val__out_t;
-
-    typedef struct {
-        tx_regs__hit_rate_thresh_reg_t__thresh_val__out_t thresh_val;
-    } tx_regs__hit_rate_thresh_reg_t__out_t;
 
     typedef struct {
         logic [7:0] value;
@@ -473,6 +440,7 @@ package tx_regs_pkg;
 
     typedef struct {
         logic [7:0] value;
+        logic swmod;
     } tx_regs__i2c_poll_period_reg_t__period__out_t;
 
     typedef struct {
@@ -533,7 +501,6 @@ package tx_regs_pkg;
         tx_regs__int_enable_reg_t__out_t INT_ENABLE_REG;
         tx_regs__int_status_reg_t__out_t INT_STATUS_REG;
         tx_regs__crc_cfg_reg_t__out_t CRC_CFG_REG;
-        tx_regs__hit_rate_thresh_reg_t__out_t HIT_RATE_THRESH_REG;
         tx_regs__sdr_clk_div_lo_t__out_t SDR_CLK_DIV_LO;
         tx_regs__sdr_clk_div_hi_t__out_t SDR_CLK_DIV_HI;
         tx_regs__i2c_ctrl_reg_t__out_t I2C_CTRL_REG;

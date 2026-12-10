@@ -29,8 +29,28 @@
         <th>Name</th>
         <th></th>
     </tr>
+    <tr id="reserved">
+        <td>[7:6]</td>
+        <td><a href="#reserved.desc">reserved</a></td>
+        <td>
+            <span title='Read-only'>r</span></td>
+        <td>0x0
+        </td>
+        <td>
+            <input id="_FieldValueTesterreserved" class="field-value-tester"
+                type="text" autocomplete="off"
+                data-name="reserved" oninput="onDecodedFieldInput(this)"/>
+        </td>
+        <td>RESERVED</td>
+        <td>
+            <button type="button" id="_RadixButtonreserved" class="radix-button"
+                title="Switch radix" aria-label="Switch radix"
+                data-name="reserved" onclick="onRadixSwitch(this)">H</button>
+            <a class="headerlink" href="#reserved" title="Permalink to this row"></a>
+        </td>
+    </tr>
     <tr id="i2c_bus_err">
-        <td>[7]</td>
+        <td>[5]</td>
         <td><a href="#i2c_bus_err.desc">i2c_bus_err</a></td>
         <td>
             <span title='Readable and Writable'>rw</span></td>
@@ -50,7 +70,7 @@
         </td>
     </tr>
     <tr id="i2c_timeout">
-        <td>[6]</td>
+        <td>[4]</td>
         <td><a href="#i2c_timeout.desc">i2c_timeout</a></td>
         <td>
             <span title='Readable and Writable'>rw</span></td>
@@ -70,7 +90,7 @@
         </td>
     </tr>
     <tr id="i2c_nack">
-        <td>[5]</td>
+        <td>[3]</td>
         <td><a href="#i2c_nack.desc">i2c_nack</a></td>
         <td>
             <span title='Readable and Writable'>rw</span></td>
@@ -90,7 +110,7 @@
         </td>
     </tr>
     <tr id="spi_addr_err">
-        <td>[4]</td>
+        <td>[2]</td>
         <td><a href="#spi_addr_err.desc">spi_addr_err</a></td>
         <td>
             <span title='Readable and Writable'>rw</span></td>
@@ -109,28 +129,8 @@
             <a class="headerlink" href="#spi_addr_err" title="Permalink to this row"></a>
         </td>
     </tr>
-    <tr id="high_hit_rate">
-        <td>[3]</td>
-        <td><a href="#high_hit_rate.desc">high_hit_rate</a></td>
-        <td>
-            <span title='Readable and Writable'>rw</span></td>
-        <td>0x0
-        </td>
-        <td>
-            <input id="_FieldValueTesterhigh_hit_rate" class="field-value-tester"
-                type="text" autocomplete="off"
-                data-name="high_hit_rate" oninput="onDecodedFieldInput(this)"/>
-        </td>
-        <td>HIGH_HIT_RATE</td>
-        <td>
-            <button type="button" id="_RadixButtonhigh_hit_rate" class="radix-button"
-                title="Switch radix" aria-label="Switch radix"
-                data-name="high_hit_rate" onclick="onRadixSwitch(this)">H</button>
-            <a class="headerlink" href="#high_hit_rate" title="Permalink to this row"></a>
-        </td>
-    </tr>
     <tr id="aging_event">
-        <td>[2]</td>
+        <td>[1]</td>
         <td><a href="#aging_event.desc">aging_event</a></td>
         <td>
             <span title='Readable and Writable'>rw</span></td>
@@ -147,26 +147,6 @@
                 title="Switch radix" aria-label="Switch radix"
                 data-name="aging_event" onclick="onRadixSwitch(this)">H</button>
             <a class="headerlink" href="#aging_event" title="Permalink to this row"></a>
-        </td>
-    </tr>
-    <tr id="reserved_1">
-        <td>[1]</td>
-        <td><a href="#reserved_1.desc">reserved_1</a></td>
-        <td>
-            <span title='Readable and Writable'>rw</span></td>
-        <td>0x0
-        </td>
-        <td>
-            <input id="_FieldValueTesterreserved_1" class="field-value-tester"
-                type="text" autocomplete="off"
-                data-name="reserved_1" oninput="onDecodedFieldInput(this)"/>
-        </td>
-        <td>RESERVED</td>
-        <td>
-            <button type="button" id="_RadixButtonreserved_1" class="radix-button"
-                title="Switch radix" aria-label="Switch radix"
-                data-name="reserved_1" onclick="onRadixSwitch(this)">H</button>
-            <a class="headerlink" href="#reserved_1" title="Permalink to this row"></a>
         </td>
     </tr>
     <tr id="fifo_overflow">
@@ -199,6 +179,13 @@
 </p>
 <hr/><h2>Field Descriptions</h2>
 
+<h3 id="reserved.desc">reserved - RESERVED
+    <a class="headerlink" href="#reserved.desc" title="Permalink to this headline"></a>
+</h3>
+<div id="_Content.reserved.desc">
+<p>Зарезервировано, при чтении равно нулю</p>
+</div>
+
 <h3 id="i2c_bus_err.desc">i2c_bus_err - I2C_BUS_ERR
     <a class="headerlink" href="#i2c_bus_err.desc" title="Permalink to this headline"></a>
 </h3>
@@ -227,25 +214,11 @@
 <p>Разрешение прерывания по обращению к адресу вне карты CSR</p>
 </div>
 
-<h3 id="high_hit_rate.desc">high_hit_rate - HIGH_HIT_RATE
-    <a class="headerlink" href="#high_hit_rate.desc" title="Permalink to this headline"></a>
-</h3>
-<div id="_Content.high_hit_rate.desc">
-<p>Разрешение прерывания по превышению порога hit rate</p>
-</div>
-
 <h3 id="aging_event.desc">aging_event - AGING_EVENT
     <a class="headerlink" href="#aging_event.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.aging_event.desc">
 <p>Разрешение прерывания по циклу ротации/затухания</p>
-</div>
-
-<h3 id="reserved_1.desc">reserved_1 - RESERVED
-    <a class="headerlink" href="#reserved_1.desc" title="Permalink to this headline"></a>
-</h3>
-<div id="_Content.reserved_1.desc">
-<p>Зарезервировано</p>
 </div>
 
 <h3 id="fifo_overflow.desc">fifo_overflow - FIFO_OVERFLOW

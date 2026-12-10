@@ -1,12 +1,12 @@
 `ifndef TDL_TAB_HASH_PKG
 `define TDL_TAB_HASH_PKG
-// Общие таблицы TinyLFU и функции детерминированной генерации и выборки.
+// Общие таблицы TinyLFU и функции детерминированной генерации.
 package tdl_tab_hash_pkg;
     localparam logic [31:0] TABLE_SEED = 32'h5444_4C06;
     localparam integer TABLE_VERSION = 2;
 
-    typedef logic [256*12-1:0] hash_table12_t;
-    typedef logic [256*8-1:0] hash_table8_t;
+    typedef logic [11:0] hash_table12_t [0:255];
+    typedef logic [7:0] hash_table8_t [0:255];
 
     function automatic logic [31:0] mix32(input logic [31:0] value);
         logic [31:0] mixed;
@@ -34,7 +34,7 @@ package tdl_tab_hash_pkg;
                     ^ ((byte_index + 1) * 32'h85EB_CA6B)
                     ^ ((entry + 1) * 32'hC2B2_AE35);
                 value = mix32(value);
-                make_table12[entry*12 +: 12] = value[11:0];
+                make_table12[entry] = value[11:0];
             end
         end
     endfunction
@@ -52,23 +52,9 @@ package tdl_tab_hash_pkg;
                     ^ ((byte_index + 1) * 32'h85EB_CA6B)
                     ^ ((entry + 1) * 32'hC2B2_AE35);
                 value = mix32(value);
-                make_table8[entry*8 +: 8] = value[7:0];
+                make_table8[entry] = value[7:0];
             end
         end
-    endfunction
-
-    function automatic logic [11:0] lookup12(
-        input hash_table12_t table_data,
-        input logic [7:0] index
-    );
-        lookup12 = table_data[index*12 +: 12];
-    endfunction
-
-    function automatic logic [7:0] lookup8(
-        input hash_table8_t table_data,
-        input logic [7:0] index
-    );
-        lookup8 = table_data[index*8 +: 8];
     endfunction
 
     // Эти вызовы вычисляются при elaboration. В тракте данных используются готовые таблицы.

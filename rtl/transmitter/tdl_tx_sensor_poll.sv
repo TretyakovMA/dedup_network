@@ -12,6 +12,7 @@ module tdl_tx_sensor_poll #(
     input  logic [3:0]        sensor_en,
     input  var logic [3:0][6:0] sensor_addr,
     input  logic [7:0]        poll_period,
+    input  logic              poll_period_write,
 
     output logic              req_valid,
     input  logic              req_ready,
@@ -43,12 +44,38 @@ module tdl_tx_sensor_poll #(
     logic [STARTUP_WIDTH-1:0] startup_left;
     logic [3:0][POLL_COUNT_WIDTH-1:0] cooldown;
     poll_count_t poll_cycles;
+    logic poll_period_load;
+    logic [7:0] poll_period_bits;
+    logic [3:0] poll_period_bits_left;
 
     logic [3:0] slot_due;
     logic [1:0] next_slot, selected_slot, active_slot;
     logic slot_selected, poll_pending, request_accept, result_accept, result_error;
 
-    assign poll_cycles = poll_count_t'(poll_period) * poll_count_t'(POLL_UNIT_CYCLES);
+    // Load the new CSR value one clock after the write strobe. The shift and
+    // add consume one bit per clock, starting with the most significant bit.
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            poll_period_load      <= 1'b1;
+            poll_period_bits      <= '0;
+            poll_period_bits_left <= '0;
+            poll_cycles           <= '0;
+        end 
+        else begin
+            poll_period_load <= poll_period_write;
+            if (poll_period_load) begin
+                poll_period_bits      <= poll_period;
+                poll_period_bits_left <= (poll_period == 0) ? 4'd0 : 4'd8;
+                poll_cycles           <= '0;
+            end 
+            else if (poll_period_bits_left != 0) begin
+                poll_cycles <= (poll_cycles << 1) +
+                               (poll_period_bits[7] ? poll_count_t'(POLL_UNIT_CYCLES) : '0);
+                poll_period_bits      <= {poll_period_bits[6:0], 1'b0};
+                poll_period_bits_left <= poll_period_bits_left - 4'd1;
+            end
+        end
+    end
 
     for (genvar slot = 0; slot < 4; slot++) begin : gen_slot_due
         // Остаток 1 истекает на том же фронте, на котором возможен новый START.
@@ -71,7 +98,8 @@ module tdl_tx_sensor_poll #(
     assign poll_pending = rst_n && i2c_en && poll_en && !poll_busy && (startup_left == 0) && slot_selected;
     // Reader формирует req_ready независимо от req_valid. Запрос и START
     // принимаются на одном фронте при готовности всего тракта.
-    assign req_valid = poll_pending && req_ready && sample_ready && fifo_ready;
+    assign req_valid = poll_pending && req_ready && sample_ready && fifo_ready &&
+                       !poll_period_write && !poll_period_load && (poll_period_bits_left == 0);
     assign req_addr  = sensor_addr[selected_slot];
     assign request_accept = req_valid && req_ready;
 

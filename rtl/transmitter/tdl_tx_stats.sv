@@ -12,7 +12,6 @@ module tdl_tx_stats (
     input  logic        fifo_full,
     input  logic        aging_done,
     input  logic        spi_addr_err_event,
-    input  logic [7:0]  hit_rate_thresh,
 
     output logic [31:0] cnt_total_words,
     output logic [31:0] cnt_key_frames,
@@ -21,13 +20,11 @@ module tdl_tx_stats (
     output logic [31:0] cnt_bf_filtered,
     output logic        fifo_full_event,
     output logic        aging_event,
-    output logic        high_hit_rate,
     output logic        spi_addr_err
 );
     import tdl_tx_pkg::*;
 
     logic        fifo_full_previous;
-    logic [39:0] scaled_hits, scaled_threshold;
 
     function automatic logic [31:0] saturating_increment(input logic [31:0] count);
         return (&count) ? count : count + 32'd1;
@@ -37,11 +34,6 @@ module tdl_tx_stats (
     assign fifo_full_event = rst_n && fifo_full && !fifo_full_previous;
     assign aging_event     = rst_n && aging_done;
     assign spi_addr_err    = rst_n && spi_addr_err_event;
-
-    // Полная ширина обоих произведений сохраняется до сравнения.
-    assign scaled_hits      = 40'd255 * cnt_key_frames;
-    assign scaled_threshold = {8'b0, cnt_total_words} * hit_rate_thresh;
-    assign high_hit_rate    = (cnt_total_words != 0) && (scaled_hits > scaled_threshold);
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin

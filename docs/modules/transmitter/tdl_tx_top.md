@@ -70,7 +70,6 @@ flowchart LR
     BRIDGE -->|"TX_EN и делитель"| SER
     PULSE["События AXI-Stream, FIFO, контроллера, политики, SDR и SPI"] --> STATS["tdl_tx_stats"]
     STATS -->|"счётчики и условия IRQ"| BRIDGE
-    BRIDGE -->|"порог hit rate"| STATS
 ```
 
 Далее попадание (`hit`) означает полное совпадение слова с валидной строкой словаря, а промах (`miss`) — отсутствие такого совпадения. Физический ключ — индекс строки. Контроллер выполняет `commit` слова на фронте приёма его дескриптора в буфер кадров.
@@ -148,9 +147,9 @@ flowchart LR
 | [spi_tx_regs_wrapper](spi_tx_regs_wrapper.md) | Принимает SPI mode 0, выполняет один байтовый доступ на активное окно CS, передаёт `spi_addr_err_event` и сводный `spi_irq`. |
 | [tx_regs](tx_regs.md) | Вложен в SPI-обёртку. Хранит поля карты, sticky-статусы IRQ и снимки многобайтовых счётчиков. `tx_regs_pkg` объявляет структуры `hwif_in` и `hwif_out`. |
 | [tdl_tx_reg_bridge](tdl_tx_reg_bridge.md) | Из `hwif_out` формирует настройки SDR, дедупликации и опроса I²C. На `hwif_in` передаёт флаги FIFO, `TX_BUSY`, статусы I²C, счётчики и источники IRQ. |
-| [tdl_tx_stats](tdl_tx_stats.md) | Считает принятые слова, кадры по типам и отсев BF. По входным событиям и порогу hit rate формирует аппаратные источники прерываний. |
+| [tdl_tx_stats](tdl_tx_stats.md) | Считает принятые слова, кадры по типам и отсев BF. Формирует аппаратные события полного FIFO, старения и ошибки SPI. |
 
-`policy_cfg` поступает в фасад для проверки готовности и в контроллер для снимка слова. `tx_en` управляет захватом в контроллере и сериализаторе, `bypass_en` поступает в контроллер, `sdr_clk_div` — в сериализатор, `hit_rate_thresh` — в статистику. `fifo_empty`, `fifo_full` и `tx_busy` поступают через мост в `STATUS_REG`.
+`policy_cfg` поступает в фасад для проверки готовности и в контроллер для снимка слова. `tx_en` управляет захватом в контроллере и сериализаторе, `bypass_en` поступает в контроллер, `sdr_clk_div` — в сериализатор. Значение периода опроса и строб его записи поступают в планировщик I²C. `fifo_empty`, `fifo_full` и `tx_busy` поступают через мост в `STATUS_REG`.
 
 `tx_busy = !fifo_empty || controller_busy || policy_busy || sdr_desc_valid || serializer_busy`. `policy_busy` остаётся единицей до завершения обслуживания принятого запроса, а `sdr_desc_valid` показывает занятость буфера кадров. `serializer_busy` сохраняется до последнего спада `sdr_clk` активного кадра, включая паузы из-за backpressure и `TX_EN=0`.
 
@@ -161,14 +160,13 @@ flowchart LR
 | `controller.bf_filtered_event` | `CNT_BF_FILTERED` на commit отфильтрованного слова |
 | Переход `fifo_full` из 0 в 1 | `INT_STATUS_REG.FIFO_OVERFLOW` |
 | `policy.aging_done` | `INT_STATUS_REG.AGING_EVENT` |
-| `255 * CNT_KEY_FRAMES > HIT_RATE_THRESH * CNT_TOTAL_WORDS` при ненулевом числе слов | `INT_STATUS_REG.HIGH_HIT_RATE` |
 | `spi_tx_regs_wrapper.spi_addr_err_event` | `INT_STATUS_REG.SPI_ADDR_ERR` |
 | `tdl_tx_sensor_poll.poll_busy/poll_paused` | `I2C_STATUS_REG.BUSY/POLL_PAUSED` |
 | `tdl_tx_sensor_poll.nack_event/timeout_event` | `I2C_SENSOR_ERR_REG.NACK_MASK/TIMEOUT_MASK` |
 | `tdl_i2c_master.bus_recovery` | `I2C_STATUS_REG.BUS_RECOVERY` |
 | `tdl_i2c_master.bus_err_event` | `INT_STATUS_REG.I2C_BUS_ERR` |
 
-Фиксируемые аппаратные события устанавливают биты W1C независимо от маски прерываний. При совпадении с программной очисткой установка имеет приоритет. Сводные биты `I2C_NACK` и `I2C_TIMEOUT` отражают маски ошибок по слотам и очищаются через `I2C_SENSOR_ERR_REG`. `spi_irq` объединяет установленные и разрешённые биты. Поле `HIGH_HIT_RATE` остаётся установленным после W1C, пока сохраняется условие превышения.
+Фиксируемые аппаратные события устанавливают биты W1C независимо от маски прерываний. При совпадении с программной очисткой установка имеет приоритет. Сводные биты `I2C_NACK` и `I2C_TIMEOUT` отражают маски ошибок по слотам и очищаются через `I2C_SENSOR_ERR_REG`. `spi_irq` объединяет установленные и разрешённые биты.
 
 ### Сброс и изменение конфигурации
 

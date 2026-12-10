@@ -19,7 +19,6 @@ module tdl_tx_reg_bridge (
     input  logic [31:0]               cnt_bf_filtered,
     input  logic                      fifo_full_event,
     input  logic                      aging_event,
-    input  logic                      high_hit_rate,
     input  logic                      spi_addr_err,
     input  logic [3:0]                i2c_nack_event,
     input  logic [3:0]                i2c_timeout_event,
@@ -32,13 +31,13 @@ module tdl_tx_reg_bridge (
     output logic                      bypass_en,
     output logic [31:0]               policy_cfg,
     output logic [15:0]               sdr_clk_div,
-    output logic [7:0]                hit_rate_thresh,
 
     output logic                      i2c_en,
     output logic                      i2c_poll_en,
     output logic [15:0]               i2c_clk_div,
     output logic [7:0]                i2c_timeout,
     output logic [7:0]                i2c_poll_period,
+    output logic                      i2c_poll_period_write,
     output logic [3:0]                i2c_sensor_en,
     output logic [3:0][6:0]           i2c_sensor_addr
 );
@@ -52,7 +51,6 @@ module tdl_tx_reg_bridge (
     assign tx_en           = hwif_out.CTRL_REG.tx_en.value;
     assign bypass_en       = hwif_out.CTRL_REG.bypass_en.value;
     assign sdr_clk_div     = {hwif_out.SDR_CLK_DIV_HI.val.value, hwif_out.SDR_CLK_DIV_LO.val.value};
-    assign hit_rate_thresh = hwif_out.HIT_RATE_THRESH_REG.thresh_val.value;
     assign policy_cfg      = cfg;
 
     assign i2c_en             = hwif_out.I2C_CTRL_REG.i2c_en.value;
@@ -60,6 +58,7 @@ module tdl_tx_reg_bridge (
     assign i2c_clk_div        = {hwif_out.I2C_CLK_DIV_HI.val.value, hwif_out.I2C_CLK_DIV_LO.val.value};
     assign i2c_timeout        = hwif_out.I2C_TIMEOUT_REG.val.value;
     assign i2c_poll_period    = hwif_out.I2C_POLL_PERIOD_REG.period.value;
+    assign i2c_poll_period_write = hwif_out.I2C_POLL_PERIOD_REG.period.swmod;
     assign i2c_sensor_en      = hwif_out.I2C_SENSOR_EN.sensor_en.value;
     assign i2c_sensor_addr[0] = hwif_out.I2C_SENSOR_ADDR0.addr.value;
     assign i2c_sensor_addr[1] = hwif_out.I2C_SENSOR_ADDR1.addr.value;
@@ -107,7 +106,6 @@ module tdl_tx_reg_bridge (
         // Аппаратные источники устанавливают sticky-статусы через hwset.
         hwif_in.INT_STATUS_REG.fifo_overflow.hwset = fifo_full_event;
         hwif_in.INT_STATUS_REG.aging_event.hwset   = aging_event;
-        hwif_in.INT_STATUS_REG.high_hit_rate.hwset = high_hit_rate;
         hwif_in.INT_STATUS_REG.spi_addr_err.hwset  = spi_addr_err;
 
         hwif_in.I2C_SENSOR_ERR_REG.nack_0.hwset    = i2c_nack_event[0];

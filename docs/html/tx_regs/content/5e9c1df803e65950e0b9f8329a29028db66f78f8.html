@@ -7,10 +7,10 @@
 <dl class="node-info">
     <dt>Absolute Address:</dt><dd id="_AbsAddr" class="address"></dd>
     <div id="_AbsAddrDetails"></div>
-    <dt>Base Offset:</dt><dd class="address">0x2b</dd>
+    <dt>Base Offset:</dt><dd class="address">0x2a</dd>
     <dt>Size:</dt><dd class="address">0x1</dd>
     
-    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/tx/rdl\tx_regs.rdl#L688" target="_blank">tx_regs.rdl</a></dd>
+    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/tx/rdl\tx_regs.rdl#L652" target="_blank">tx_regs.rdl</a></dd>
     
 </dl>
 <h2>Description</h2>
@@ -63,6 +63,6 @@
     <a class="headerlink" href="#val.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.val.desc">
-<p>Порог в номинальных периодах SCL. Отсчёт идёт в системных тактах после отпускания SCL. Значение сброса 64 задаёт 640 мкс при 100 кГц. Ноль задаёт один номинальный период SCL.</p>
+<p>Порог в номинальных периодах SCL. Значение сброса 64 задаёт 640 мкс при 100 кГц, ноль задаёт один период. Мастер фиксирует порог и делитель при START или в начале ожидания освобождения шины в простое.</p>
 </div>
 </div>

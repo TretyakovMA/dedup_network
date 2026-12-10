@@ -34,7 +34,7 @@
 
 ### Ответ CSR и IRQ
 
-`spi_irq` объединяет `status && enable` для FIFO_OVERFLOW, AGING_EVENT, HIGH_HIT_RATE и SPI_ADDR_ERR. Статусы накапливаются в `tx_regs` независимо от маски. Wrapper берёт ошибку из ответа CPUIF, используя `ack` соответствующего направления.
+`spi_irq` объединяет `status && enable` для FIFO_OVERFLOW, AGING_EVENT, SPI_ADDR_ERR, I2C_NACK, I2C_TIMEOUT и I2C_BUS_ERR. Статусы фиксируются независимо от маски. Wrapper берёт ошибку из ответа CPUIF, используя `ack` соответствующего направления.
 
 `tdl_tx_top` соединяет `spi_addr_err_event` со статистикой. Событие проходит из статистики через CSR-мост на `hwif_in.INT_STATUS_REG.spi_addr_err.hwset`. Общий сброс удерживает `spi_irq` в нуле.
 

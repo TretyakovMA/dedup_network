@@ -12,8 +12,8 @@
 | --- | --- |
 | TABLE_SEED | `32'h5444_4C06`, фиксирует набор таблиц. |
 | TABLE_VERSION | 2, версия набора и правил генерации. |
-| hash_table12_t | logic [3071:0], 256 элементов по 12 бит. |
-| hash_table8_t | logic [2047:0], 256 элементов по 8 бит. |
+| hash_table12_t | Непакованный массив `logic [11:0] words [0:255]`, 256 слов по 12 бит. |
+| hash_table8_t | Непакованный массив `logic [7:0] words [0:255]`, 256 слов по 8 бит. |
 | BF1_B0 … BF1_B3 | hash_index=0, byte_index=0…3. |
 | BF2_B0 … BF2_B3 | hash_index=1, byte_index=0…3. |
 | CMS1_B0 … CMS1_B3 | hash_index=2, byte_index=0…3. |
@@ -26,14 +26,12 @@
 | mix32 | logic [31:0] value | 32-битный результат последовательности смешивания. |
 | make_table12 | integer hash_index, byte_index | Полная таблица hash_table12_t. |
 | make_table8 | integer hash_index, byte_index | Полная таблица hash_table8_t. |
-| lookup12 | hash_table12_t table_data, logic [7:0] index | logic [11:0], элемент таблицы по index. |
-| lookup8 | hash_table8_t table_data, logic [7:0] index | logic [7:0], элемент таблицы по index. |
 
 ## Логика работы
 
 ### Адресация
 
-Каждый набор содержит четыре таблицы. `B0` адресуется `data_in[7:0]`, `B3` — `data_in[31:24]`. Элемент `entry` лежит в срезе `[entry*W +: W]`, где `W=12` для BF и `W=8` для CMS. Всего пакет определяет 16 таблиц, 40960 бит констант.
+Каждый набор содержит четыре таблицы. `B0` адресуется `data_in[7:0]`, `B3` — `data_in[31:24]`. Восьмибитный адрес выбирает слово таблицы напрямую, например `BF1_B0[data_in[7:0]]`. Всего пакет определяет 16 таблиц, 40960 бит констант.
 
 ### Генерация констант
 

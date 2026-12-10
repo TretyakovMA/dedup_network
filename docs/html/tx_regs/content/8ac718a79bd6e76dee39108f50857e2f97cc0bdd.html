@@ -7,10 +7,10 @@
 <dl class="node-info">
     <dt>Absolute Address:</dt><dd id="_AbsAddr" class="address"></dd>
     <div id="_AbsAddrDetails"></div>
-    <dt>Base Offset:</dt><dd class="address">0x2c</dd>
+    <dt>Base Offset:</dt><dd class="address">0x2b</dd>
     <dt>Size:</dt><dd class="address">0x1</dd>
     
-    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/tx/rdl\tx_regs.rdl#L700" target="_blank">tx_regs.rdl</a></dd>
+    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/tx/rdl\tx_regs.rdl#L664" target="_blank">tx_regs.rdl</a></dd>
     
 </dl>
 <h2>Description</h2>
@@ -63,6 +63,6 @@
     <a class="headerlink" href="#period.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.period.desc">
-<p>Период опроса слота в единицах 10 мс. Сброс 0x14 задаёт 200 мс. Ноль убирает дополнительную паузу. Новое значение применяется при следующем запуске слота.</p>
+<p>Период опроса слота в единицах 10 мс. Сброс 0x14 задаёт 200 мс. Ноль убирает дополнительную паузу. После записи новые опросы ждут пересчёта периода в такты. Уже запущенные интервалы сохраняются.</p>
 </div>
 </div>

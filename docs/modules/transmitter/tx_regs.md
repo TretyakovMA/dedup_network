@@ -2,7 +2,7 @@
 
 ## Назначение
 
-`tx_regs` хранит конфигурацию и фиксируемые аппаратные статусы. Пакет `tx_regs_pkg` объявляет структуры `tx_regs__in_t`, `tx_regs__out_t` и константы `TX_REGS_DATA_WIDTH=8`, `TX_REGS_MIN_ADDR_WIDTH=6`, `TX_REGS_SIZE=0x2E`.
+`tx_regs` хранит конфигурацию и фиксируемые аппаратные статусы. Пакет `tx_regs_pkg` объявляет структуры `tx_regs__in_t`, `tx_regs__out_t` и константы `TX_REGS_DATA_WIDTH=8`, `TX_REGS_MIN_ADDR_WIDTH=6`, `TX_REGS_SIZE=0x2D`.
 
 CPU-интерфейс подключён внутри [spi_tx_regs_wrapper](spi_tx_regs_wrapper.md). Аппаратные структуры соединяются с [tdl_tx_reg_bridge](tdl_tx_reg_bridge.md).
 
@@ -37,14 +37,14 @@ CPU-интерфейс подключён внутри [spi_tx_regs_wrapper](spi
 | 0x00–0x06 | CTRL, MODE, период, BF, SLRU и команды | CSR, безопасные активные настройки формирует bridge. |
 | 0x07 | STATUS | Флаги входного FIFO и `TX_BUSY` через `hwif_in`. |
 | 0x08–0x09 | Разрешения, sticky-статусы и RO-сводки IRQ | `tx_regs` и сводки ошибок по слотам из моста. |
-| 0x0A–0x0B | CRC и порог hit-rate | CSR, CRC исключён базовым планом. |
-| 0x0C–0x1F | Пять 32-битных счётчиков | stats через bridge. |
-| 0x20–0x21 | Два байта делителя SDR | CSR. |
-| 0x22–0x2B | Конфигурация и текущее состояние I²C | `tx_regs` хранит конфигурацию, живые статусы поступают через мост. |
-| 0x2C | `I2C_POLL_PERIOD_REG` | Период по слоту в единицах 10 мс. Сброс `0x14` задаёт 200 мс. |
-| 0x2D | `I2C_SENSOR_ERR_REG` | `NACK_MASK[3:0]` и `TIMEOUT_MASK[7:4]`, по одному W1C-биту на слот. |
+| 0x0A | CRC | CSR, CRC исключён базовым планом. |
+| 0x0B–0x1E | Пять 32-битных счётчиков | stats через bridge. |
+| 0x1F–0x20 | Два байта делителя SDR | CSR. |
+| 0x21–0x2A | Конфигурация и текущее состояние I²C | `tx_regs` хранит конфигурацию, живые статусы поступают через мост. |
+| 0x2B | `I2C_POLL_PERIOD_REG` | Период по слоту в единицах 10 мс. Сброс `0x14` задаёт 200 мс. |
+| 0x2C | `I2C_SENSOR_ERR_REG` | `NACK_MASK[3:0]` и `TIMEOUT_MASK[7:4]`, по одному W1C-биту на слот. |
 
-Входы значений используют `next`, входы установки IRQ — `hwset`, выходы полей — `value`.
+Входы значений используют `next`, входы установки IRQ — `hwset`, выходы полей — `value`. Поле `I2C_POLL_PERIOD_REG.period` также выдаёт `swmod` в такте записи. Планировщик использует его для запуска пересчёта периода.
 
 ### Установка и очистка прерываний
 
@@ -54,7 +54,7 @@ RDL задаёт `hwset`, `precedence = hw` и `onwrite = woclr`. `tx_regs` хр
 status_next = (status_current & ~software_w1c) | hardware_event
 ```
 
-Мост подаёт обычные события на `hwif_in.INT_STATUS_REG.<field>.hwset`, а NACK и таймауты слотов — на отдельные поля `I2C_SENSOR_ERR_REG`. Биты `INT_STATUS_REG[6:5]` доступны для чтения и отражают логическое ИЛИ соответствующих масок. ПО очищает их через W1C в `I2C_SENSOR_ERR_REG`. Wrapper применяет `INT_ENABLE_REG` при формировании `spi_irq`.
+Мост подаёт обычные события на `hwif_in.INT_STATUS_REG.<field>.hwset`, а NACK и таймауты слотов — на отдельные поля `I2C_SENSOR_ERR_REG`. Биты `INT_STATUS_REG[4:3]` доступны для чтения и отражают логическое ИЛИ соответствующих масок. ПО очищает их через W1C в `I2C_SENSOR_ERR_REG`. Wrapper применяет `INT_ENABLE_REG` при формировании `spi_irq`. Активные поля обоих регистров занимают биты 0–5, биты 6–7 читаются как ноль.
 
 ### Согласованное чтение счётчиков
 

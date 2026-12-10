@@ -51,10 +51,13 @@ module tdl_i2c_master (
     logic scl_high, sda_high, lines_high;
 
     logic [16:0] configured_half, active_half, phase_count;
-    logic [24:0] configured_timeout, active_timeout, wait_count;
+    logic [7:0] configured_timeout_periods, active_timeout_periods;
+    logic [16:0] wait_tick_count, wait_last_tick;
+    logic [7:0] wait_period_count;
     logic [7:0]  free_limit, free_count;
     logic phase_timed, phase_done, pin_waiting, pin_timeout, scl_timeout;
-    logic fault_seen;
+    logic idle_waiting, wait_period_done, wait_timeout;
+    logic fault_seen, previous_standard_mode;
 
     i2c_cmd_op_t active_op;
     logic [7:0] shift_data;
@@ -66,10 +69,9 @@ module tdl_i2c_master (
     assign lines_high = scl_high && sda_high;
 
     assign configured_half = {1'b0, (clk_div < MIN_DIV ? MIN_DIV : clk_div)} + 17'd1;
-    assign configured_timeout = (25'(configured_half) *
-                                 (timeout_scl == 0 ? 25'd1 : 25'(timeout_scl))) << 1;
+    assign configured_timeout_periods = (timeout_scl == 0) ? 8'd1 : timeout_scl;
     // Между обменами с разными скоростями выдерживаем больший tBUF.
-    assign free_limit = (clk_div >= STANDARD_DIV || active_half >= STANDARD_HALF) ? STANDARD_BUF : FAST_BUF;
+    assign free_limit = (clk_div >= STANDARD_DIV || previous_standard_mode) ? STANDARD_BUF : FAST_BUF;
     assign bus_free = rst_n && (state == ST_IDLE) && lines_high && (free_count >= free_limit);
 
     assign cmd_ready = rst_n && !rsp_valid &&
@@ -90,7 +92,12 @@ module tdl_i2c_master (
         endcase
     end
 
-    assign pin_timeout = pin_waiting && (wait_count == active_timeout - 25'd1);
+    assign idle_waiting = (state == ST_IDLE) && enable && !lines_high && !fault_seen;
+    // The full period can be 131072 clocks. Its final tick index fits in 17 bits.
+    assign wait_last_tick = 17'({active_half, 1'b0} - 18'd1);
+    assign wait_period_done = (wait_tick_count == wait_last_tick);
+    assign wait_timeout = wait_period_done && (wait_period_count == active_timeout_periods - 8'd1);
+    assign pin_timeout = pin_waiting && wait_timeout;
     assign scl_timeout = (state == ST_WAIT_SCL || state == ST_WAIT_SDA) && !scl_high;
 
     always_ff @(posedge clk or negedge rst_n) begin
@@ -117,9 +124,11 @@ module tdl_i2c_master (
             state          <= ST_IDLE;
             active_op      <= CMD_START;
             active_half    <= 17'd65;
-            active_timeout <= 25'd130;
+            active_timeout_periods <= 8'd1;
             phase_count    <= '0;
-            wait_count     <= '0;
+            wait_tick_count   <= '0;
+            wait_period_count <= '0;
+            previous_standard_mode <= 1'b0;
             shift_data     <= '0;
             bit_index      <= '0;
             clear_index    <= '0;
@@ -146,10 +155,15 @@ module tdl_i2c_master (
             else
                 phase_count <= '0;
 
-            if (pin_waiting && !pin_timeout)
-                wait_count <= wait_count + 25'd1;
-            else
-                wait_count <= '0;
+            if (!(pin_waiting || idle_waiting) || wait_timeout) begin
+                wait_tick_count   <= '0;
+                wait_period_count <= '0;
+            end else if (wait_period_done) begin
+                wait_tick_count   <= '0;
+                wait_period_count <= wait_period_count + 8'd1;
+            end else begin
+                wait_tick_count <= wait_tick_count + 17'd1;
+            end
 
             if (pin_timeout) begin
                 scl_drive_low <= 1'b0;
@@ -175,21 +189,23 @@ module tdl_i2c_master (
                         if (cmd_valid && cmd_ready) begin
                             // Делитель и порог сохраняются и для повторного START.
                             active_half    <= configured_half;
-                            active_timeout <= configured_timeout;
+                            active_timeout_periods <= configured_timeout_periods;
+                            previous_standard_mode <= configured_half >= STANDARD_HALF;
                             busy           <= 1'b1;
                             sda_drive_low  <= 1'b1;
                             state          <= ST_START_HOLD;
-                        end else if (enable && !lines_high && !fault_seen) begin
-                            if (wait_count >= configured_timeout - 25'd1) begin
+                        end else if (idle_waiting) begin
+                            if (wait_timeout) begin
                                 fault_seen     <= 1'b1;
                                 bus_err_event  <= 1'b1;
                                 bus_recovery   <= 1'b1;
-                                active_half    <= configured_half;
-                                active_timeout <= configured_timeout;
+                                previous_standard_mode <= active_half >= STANDARD_HALF;
                                 clear_index    <= '0;
                                 state          <= ST_CLEAR_CHECK;
-                            end else begin
-                                wait_count <= wait_count + 25'd1;
+                            end else if (wait_tick_count == 0 && wait_period_count == 0) begin
+                                // Freeze the settings at the beginning of a continuous idle wait.
+                                active_half            <= configured_half;
+                                active_timeout_periods <= configured_timeout_periods;
                             end
                         end
                     end

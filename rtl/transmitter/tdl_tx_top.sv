@@ -34,12 +34,12 @@ module tdl_tx_top #(
     logic                      bypass_en;
     logic [31:0]               policy_cfg;
     logic [15:0]               sdr_clk_div;
-    logic [7:0]                hit_rate_thresh;
 
     // Настройки опроса, состояние шины и события I2C.
     logic             i2c_en, i2c_poll_en;
     logic [15:0]      i2c_clk_div;
     logic [7:0]       i2c_timeout, i2c_poll_period;
+    logic             i2c_poll_period_write;
     logic [3:0]       i2c_sensor_en;
     logic [3:0][6:0]  i2c_sensor_addr;
     logic             scl_drive_low, sda_drive_low;
@@ -131,7 +131,6 @@ module tdl_tx_top #(
     logic [31:0] cnt_bf_filtered;
     logic        fifo_full_event;
     logic        aging_event;
-    logic        high_hit_rate;
     logic        spi_addr_err_event;
     logic        spi_addr_err;
 
@@ -199,6 +198,7 @@ module tdl_tx_top #(
         .sensor_en      (i2c_sensor_en),
         .sensor_addr    (i2c_sensor_addr),
         .poll_period    (i2c_poll_period),
+        .poll_period_write(i2c_poll_period_write),
         .req_valid      (sensor_req_valid),
         .req_ready      (sensor_req_ready),
         .req_addr       (sensor_req_addr),
@@ -393,7 +393,6 @@ module tdl_tx_top #(
         .fifo_full          (fifo_full),
         .aging_done         (aging_done),
         .spi_addr_err_event (spi_addr_err_event),
-        .hit_rate_thresh    (hit_rate_thresh),
         .cnt_total_words    (cnt_total_words),
         .cnt_key_frames     (cnt_key_frames),
         .cnt_raw_frames     (cnt_raw_frames),
@@ -401,7 +400,6 @@ module tdl_tx_top #(
         .cnt_bf_filtered    (cnt_bf_filtered),
         .fifo_full_event    (fifo_full_event),
         .aging_event        (aging_event),
-        .high_hit_rate      (high_hit_rate),
         .spi_addr_err       (spi_addr_err)
     );
 
@@ -421,7 +419,6 @@ module tdl_tx_top #(
         .cnt_bf_filtered  (cnt_bf_filtered),
         .fifo_full_event  (fifo_full_event),
         .aging_event      (aging_event),
-        .high_hit_rate    (high_hit_rate),
         .spi_addr_err     (spi_addr_err),
         .i2c_nack_event   (i2c_nack_event),
         .i2c_timeout_event(i2c_timeout_event),
@@ -433,12 +430,12 @@ module tdl_tx_top #(
         .bypass_en        (bypass_en),
         .policy_cfg       (policy_cfg),
         .sdr_clk_div      (sdr_clk_div),
-        .hit_rate_thresh  (hit_rate_thresh),
         .i2c_en           (i2c_en),
         .i2c_poll_en      (i2c_poll_en),
         .i2c_clk_div      (i2c_clk_div),
         .i2c_timeout      (i2c_timeout),
         .i2c_poll_period  (i2c_poll_period),
+        .i2c_poll_period_write(i2c_poll_period_write),
         .i2c_sensor_en    (i2c_sensor_en),
         .i2c_sensor_addr  (i2c_sensor_addr)
     );
