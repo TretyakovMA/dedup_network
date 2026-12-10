@@ -8,9 +8,9 @@ module tdl_tx_reg_bridge_tb_top;
     typedef logic [TX_REGS_MIN_ADDR_WIDTH-1:0] addr_t;
     localparam addr_t CTRL = 'h00, MODE = 'h01, AGING_LO = 'h02, AGING_HI = 'h03,
                       BF_CTRL = 'h04, SLRU_CFG = 'h05, CMD = 'h06, STATUS = 'h07,
-                      INT_STATUS = 'h09, HIT_RATE = 'h0b, SDR_DIV_LO = 'h20,
-                      SDR_DIV_HI = 'h21, I2C_STATUS = 'h2a, I2C_POLL_PERIOD = 'h2c,
-                      I2C_SENSOR_ERR = 'h2d;
+                      INT_ENABLE = 'h08, INT_STATUS = 'h09, CNT_TOTAL = 'h0b,
+                      SDR_DIV_LO = 'h1f, SDR_DIV_HI = 'h20, I2C_STATUS = 'h29,
+                      I2C_TIMEOUT = 'h2a, I2C_POLL_PERIOD = 'h2b, I2C_SENSOR_ERR = 'h2c;
 
     logic clk = 1'b0;
     logic rst_n = 1'b0;
@@ -22,13 +22,12 @@ module tdl_tx_reg_bridge_tb_top;
 
     logic word_take, fifo_empty, fifo_full, tx_busy;
     logic [31:0] cnt_total_words, cnt_key_frames, cnt_raw_frames, cnt_sync_frames, cnt_bf_filtered;
-    logic fifo_full_event, aging_event, high_hit_rate, spi_addr_err;
+    logic fifo_full_event, aging_event, spi_addr_err;
     logic [3:0] i2c_nack_event, i2c_timeout_event;
-    logic i2c_bus_err_event;
+    logic i2c_bus_err_event, i2c_poll_period_write;
     logic tx_en, bypass_en;
     logic [31:0] policy_cfg;
     logic [15:0] sdr_clk_div;
-    logic [7:0] hit_rate_thresh;
 
     int checked_accesses = 0;
     bit test_passed = 1'b0;
@@ -68,7 +67,6 @@ module tdl_tx_reg_bridge_tb_top;
         .cnt_bf_filtered(cnt_bf_filtered),
         .fifo_full_event(fifo_full_event),
         .aging_event    (aging_event),
-        .high_hit_rate   (high_hit_rate),
         .spi_addr_err   (spi_addr_err),
         .i2c_nack_event   (i2c_nack_event),
         .i2c_timeout_event(i2c_timeout_event),
@@ -80,12 +78,12 @@ module tdl_tx_reg_bridge_tb_top;
         .bypass_en      (bypass_en),
         .policy_cfg     (policy_cfg),
         .sdr_clk_div    (sdr_clk_div),
-        .hit_rate_thresh(hit_rate_thresh),
         .i2c_en          (),
         .i2c_poll_en     (),
         .i2c_clk_div     (),
         .i2c_timeout     (),
         .i2c_poll_period (),
+        .i2c_poll_period_write(i2c_poll_period_write),
         .i2c_sensor_en   (),
         .i2c_sensor_addr ()
     );
@@ -104,7 +102,7 @@ module tdl_tx_reg_bridge_tb_top;
         {word_take, fifo_full, tx_busy} = '0;
         fifo_empty = 1'b1;
         {cnt_total_words, cnt_key_frames, cnt_raw_frames, cnt_sync_frames, cnt_bf_filtered} = '0;
-        {fifo_full_event, aging_event, high_hit_rate, spi_addr_err} = '0;
+        {fifo_full_event, aging_event, spi_addr_err} = '0;
         {i2c_timeout_event, i2c_nack_event, i2c_bus_err_event} = '0;
         tick();
         @(negedge clk);
@@ -116,7 +114,7 @@ module tdl_tx_reg_bridge_tb_top;
         input addr_t addr,
         input logic [7:0] data,
         input bit expected_error = 0,
-        input logic [3:0] simultaneous_events = '0,
+        input logic [2:0] simultaneous_events = '0,
         input logic [7:0] simultaneous_i2c_errors = '0,
         input bit simultaneous_bus_error = 0
     );
@@ -125,15 +123,17 @@ module tdl_tx_reg_bridge_tb_top;
         cpu_wr_data = data;
         cpu_wr      = 1'b1;
         cpu_req     = 1'b1;
-        {fifo_full_event, aging_event, high_hit_rate, spi_addr_err} = simultaneous_events;
+        {fifo_full_event, aging_event, spi_addr_err} = simultaneous_events;
         {i2c_timeout_event, i2c_nack_event} = simultaneous_i2c_errors;
         i2c_bus_err_event = simultaneous_bus_error;
         #1ns;
         if ({wr_stall, wr_ack, wr_err} !== {2'b01, expected_error})
             $fatal(1, "CSR write to 0x%02h failed", addr);
+        if (i2c_poll_period_write !== (addr == I2C_POLL_PERIOD))
+            $fatal(1, "Wrong poll period write strobe for 0x%02h", addr);
         tick();
         cpu_req = 1'b0;
-        {fifo_full_event, aging_event, high_hit_rate, spi_addr_err} = '0;
+        {fifo_full_event, aging_event, spi_addr_err} = '0;
         {i2c_timeout_event, i2c_nack_event, i2c_bus_err_event} = '0;
         checked_accesses++;
     endtask
@@ -147,6 +147,8 @@ module tdl_tx_reg_bridge_tb_top;
         if ({rd_stall, rd_ack, rd_err} !== {2'b01, expected_error})
             $fatal(1, "CSR read from 0x%02h returned stall/ack/err=%b/%b/%b, expected 0/1/%b",
                    addr, rd_stall, rd_ack, rd_err, expected_error);
+        if (i2c_poll_period_write)
+            $fatal(1, "CSR read asserted the poll period write strobe");
         value = cpu_rd_data;
         tick();
         cpu_req = 1'b0;
@@ -164,34 +166,37 @@ module tdl_tx_reg_bridge_tb_top;
         input string phase,
         input logic [31:0] expected_cfg,
         input logic [15:0] expected_div,
-        input logic [7:0] expected_thresh,
         input logic [1:0] expected_enables
     );
         if (policy_cfg !== expected_cfg || sdr_clk_div !== expected_div ||
-            hit_rate_thresh !== expected_thresh || {tx_en, bypass_en} !== expected_enables)
-            $fatal(1, "%s: cfg/div/thresh/en=%h/%h/%h/%b expected=%h/%h/%h/%b",
-                   phase, policy_cfg, sdr_clk_div, hit_rate_thresh, {tx_en, bypass_en},
-                   expected_cfg, expected_div, expected_thresh, expected_enables);
+            {tx_en, bypass_en} !== expected_enables)
+            $fatal(1, "%s: cfg/div/en=%h/%h/%b expected=%h/%h/%b",
+                   phase, policy_cfg, sdr_clk_div, {tx_en, bypass_en},
+                   expected_cfg, expected_div, expected_enables);
     endtask
 
     task automatic test_configuration();
-        expect_settings("reset settings", 32'h0400_4010, 16'h0000, 8'h80, 2'b00);
+        expect_settings("reset settings", 32'h0400_4010, 16'h0000, 2'b00);
         write_csr(MODE, 8'h01); // SLRU
         write_csr(SLRU_CFG, 8'h00);
-        expect_settings("invalid SLRU quota passed through", 32'h0400_0011, 16'h0000, 8'h80, 2'b00);
+        expect_settings("invalid SLRU quota passed through", 32'h0400_0011, 16'h0000, 2'b00);
         write_csr(SLRU_CFG, 8'h12);
-        expect_settings("SLRU quota corrected before first pop", 32'h0400_1211, 16'h0000, 8'h80, 2'b00);
+        expect_settings("SLRU quota corrected before first pop", 32'h0400_1211, 16'h0000, 2'b00);
 
         write_csr(MODE, 8'hf6); // Clock and CU_DISABLE, with reserved bits set.
         write_csr(AGING_LO, 8'h34);
         write_csr(AGING_HI, 8'h12);
         write_csr(SDR_DIV_LO, 8'hcd);
         write_csr(SDR_DIV_HI, 8'hab);
-        write_csr(HIT_RATE, 8'h6e);
+        write_csr(INT_ENABLE, 8'hff);
+        expect_csr(INT_ENABLE, 8'h3f);
+        write_csr(INT_ENABLE, 8'h00);
+        write_csr(INT_STATUS, 8'hc0);
+        expect_csr(INT_STATUS, 8'h00);
         write_csr(BF_CTRL, 8'h07);
         write_csr(CMD, 8'h03);
         write_csr(CTRL, 8'h07); // TX_EN, BYPASS_EN and the inactive SOFT_RESET command.
-        expect_settings("settings before first Bypass word", 32'h1234_1216, 16'habcd, 8'h6e, 2'b11);
+        expect_settings("settings before first Bypass word", 32'h1234_1216, 16'habcd, 2'b11);
 
         @(negedge clk);
         word_take = 1'b1;
@@ -204,26 +209,26 @@ module tdl_tx_reg_bridge_tb_top;
         write_csr(SLRU_CFG, 8'h21);
         expect_csr(SLRU_CFG, 8'h21);
         expect_settings("first Bypass pop locked algorithm and quota", 32'h1234_1216,
-                        16'habcd, 8'h6e, 2'b11);
+                        16'habcd, 2'b11);
 
         write_csr(CTRL, 8'h00);
         write_csr(AGING_LO, 8'h78);
-        expect_settings("low aging byte while paused", 32'h1278_1216, 16'habcd, 8'h6e, 2'b00);
+        expect_settings("low aging byte while paused", 32'h1278_1216, 16'habcd, 2'b00);
         write_csr(AGING_HI, 8'h56);
         write_csr(MODE, 8'h09); // Keep the programmed mode and change both live flags.
         write_csr(BF_CTRL, 8'h00);
         write_csr(SDR_DIV_LO, 8'hef);
-        expect_settings("low SDR byte while paused", 32'h5678_120a, 16'habef, 8'h6e, 2'b00);
+        expect_settings("low SDR byte while paused", 32'h5678_120a, 16'habef, 2'b00);
         write_csr(SDR_DIV_HI, 8'hbe);
         write_csr(CTRL, 8'h01);
         expect_settings("resume with live settings and original locked pair", 32'h5678_120a,
-                        16'hbeef, 8'h6e, 2'b10);
+                        16'hbeef, 2'b10);
 
         reset_dut();
-        expect_settings("reset released the lock", 32'h0400_4010, 16'h0000, 8'h80, 2'b00);
+        expect_settings("reset released the lock", 32'h0400_4010, 16'h0000, 2'b00);
         write_csr(MODE, 8'h03);
         write_csr(SLRU_CFG, 8'h34);
-        expect_settings("new settings after reset", 32'h0400_3413, 16'h0000, 8'h80, 2'b00);
+        expect_settings("new settings after reset", 32'h0400_3413, 16'h0000, 2'b00);
     endtask
 
     task automatic expect_counter(input addr_t base, input logic [31:0] expected);
@@ -231,11 +236,11 @@ module tdl_tx_reg_bridge_tb_top;
             expect_csr(base + addr_t'(byte_index), expected[8 * byte_index +: 8]);
     endtask
 
-    task automatic pulse_irq(input logic [3:0] events);
+    task automatic pulse_irq(input logic [2:0] events);
         @(negedge clk);
-        {fifo_full_event, aging_event, high_hit_rate, spi_addr_err} = events;
+        {fifo_full_event, aging_event, spi_addr_err} = events;
         tick();
-        {fifo_full_event, aging_event, high_hit_rate, spi_addr_err} = '0;
+        {fifo_full_event, aging_event, spi_addr_err} = '0;
         tick();
     endtask
 
@@ -250,11 +255,11 @@ module tdl_tx_reg_bridge_tb_top;
         cnt_sync_frames  = 32'h1234_abcd;
         cnt_bf_filtered  = 32'hffff_ffff;
         expect_csr(STATUS, 8'h06);
-        expect_counter(6'h0c, 32'h0123_4567);
-        expect_counter(6'h10, 32'h1020_3040);
-        expect_counter(6'h14, 32'h8765_4321);
-        expect_counter(6'h18, 32'h1234_abcd);
-        expect_counter(6'h1c, 32'hffff_ffff);
+        expect_counter(CNT_TOTAL, 32'h0123_4567);
+        expect_counter(6'h0f, 32'h1020_3040);
+        expect_counter(6'h13, 32'h8765_4321);
+        expect_counter(6'h17, 32'h1234_abcd);
+        expect_counter(6'h1b, 32'hffff_ffff);
         expect_csr(I2C_STATUS, 8'h00);
 
         @(negedge clk);
@@ -267,31 +272,29 @@ module tdl_tx_reg_bridge_tb_top;
         expect_csr(STATUS, 8'h01);
 
         expect_csr(INT_STATUS, 8'h00);
-        pulse_irq(4'b1000);
+        pulse_irq(3'b100);
         expect_csr(INT_STATUS, 8'h01);
-        pulse_irq(4'b0100);
+        pulse_irq(3'b010);
+        expect_csr(INT_STATUS, 8'h03);
+        pulse_irq(3'b001);
+        expect_csr(INT_STATUS, 8'h07);
+        write_csr(INT_STATUS, 8'h02);
         expect_csr(INT_STATUS, 8'h05);
-        pulse_irq(4'b0010);
-        expect_csr(INT_STATUS, 8'h0d);
-        pulse_irq(4'b0001);
-        expect_csr(INT_STATUS, 8'h1d);
-        write_csr(INT_STATUS, 8'h04);
-        expect_csr(INT_STATUS, 8'h19);
-        write_csr(INT_STATUS, 8'h19);
+        write_csr(INT_STATUS, 8'h05);
         expect_csr(INT_STATUS, 8'h00);
 
-        write_csr(INT_STATUS, 8'h1d, 0, 4'b1111);
-        expect_csr(INT_STATUS, 8'h1d); // Events win over W1C on the same edge.
+        write_csr(INT_STATUS, 8'h07, 0, 3'b111);
+        expect_csr(INT_STATUS, 8'h07); // Events win over W1C on the same edge.
         write_csr(INT_STATUS, 8'h00);
-        expect_csr(INT_STATUS, 8'h1d);
-        write_csr(INT_STATUS, 8'h1d, 0, 4'b0010);
-        expect_csr(INT_STATUS, 8'h08); // The high-hit-rate level keeps its own bit set.
-        write_csr(INT_STATUS, 8'h08);
+        expect_csr(INT_STATUS, 8'h07);
+        write_csr(INT_STATUS, 8'h07, 0, 3'b010);
+        expect_csr(INT_STATUS, 8'h02); // A concurrent aging event stays pending.
+        write_csr(INT_STATUS, 8'h02);
         expect_csr(INT_STATUS, 8'h00);
     endtask
 
     task automatic test_i2c_registers();
-        expect_csr(6'h2b, 8'h40);
+        expect_csr(I2C_TIMEOUT, 8'h40);
         expect_csr(I2C_POLL_PERIOD, 8'h14);
         expect_csr(I2C_SENSOR_ERR, 8'h00);
         write_csr(I2C_POLL_PERIOD, 8'h00);
@@ -301,42 +304,42 @@ module tdl_tx_reg_bridge_tb_top;
 
         write_csr(I2C_SENSOR_ERR, 8'h00, 0, '0, 8'hff);
         expect_csr(I2C_SENSOR_ERR, 8'hff);
-        expect_csr(INT_STATUS, 8'h60);
-        write_csr(INT_STATUS, 8'he0, 0, '0, '0, 1);
-        expect_csr(INT_STATUS, 8'he0);
+        expect_csr(INT_STATUS, 8'h18);
+        write_csr(INT_STATUS, 8'h38, 0, '0, '0, 1);
+        expect_csr(INT_STATUS, 8'h38);
         expect_csr(I2C_SENSOR_ERR, 8'hff);
 
         // Слоты с новым событием остаются установленными, остальные очищаются.
         write_csr(I2C_SENSOR_ERR, 8'hff, 0, '0, 8'h51);
         expect_csr(I2C_SENSOR_ERR, 8'h51);
-        expect_csr(INT_STATUS, 8'he0);
+        expect_csr(INT_STATUS, 8'h38);
         write_csr(I2C_SENSOR_ERR, 8'h01);
         expect_csr(I2C_SENSOR_ERR, 8'h50);
-        expect_csr(INT_STATUS, 8'hc0);
-        write_csr(INT_STATUS, 8'hc0);
-        expect_csr(INT_STATUS, 8'h40);
+        expect_csr(INT_STATUS, 8'h30);
+        write_csr(INT_STATUS, 8'h30);
+        expect_csr(INT_STATUS, 8'h10);
         write_csr(I2C_SENSOR_ERR, 8'h50);
         expect_csr(I2C_SENSOR_ERR, 8'h00);
         expect_csr(INT_STATUS, 8'h00);
     endtask
 
     task automatic test_address_errors_and_shadow();
-        expect_csr(6'h2e, 8'h00, 1);
+        expect_csr(6'h2d, 8'h00, 1);
         expect_csr(6'h3f, 8'h00, 1);
-        write_csr(6'h2e, 8'hff, 1);
+        write_csr(6'h2d, 8'hff, 1);
         write_csr(6'h3f, 8'hff, 1);
         write_csr(STATUS, 8'hff);
         expect_csr(STATUS, 8'h01);
 
         @(negedge clk);
         cnt_total_words = 32'h1234_ffff;
-        expect_csr(6'h0c, 8'hff);
+        expect_csr(CNT_TOTAL, 8'hff);
         @(negedge clk);
         cnt_total_words = 32'habcd_0000;
-        expect_csr(6'h0d, 8'hff);
-        expect_csr(6'h0e, 8'h34);
-        expect_csr(6'h0f, 8'h12);
-        expect_counter(6'h0c, 32'habcd_0000);
+        expect_csr(CNT_TOTAL + 6'd1, 8'hff);
+        expect_csr(CNT_TOTAL + 6'd2, 8'h34);
+        expect_csr(CNT_TOTAL + 6'd3, 8'h12);
+        expect_counter(CNT_TOTAL, 32'habcd_0000);
     endtask
 
     task automatic wait_for_idle(input int max_polls, output bit drained);
@@ -384,10 +387,10 @@ module tdl_tx_reg_bridge_tb_top;
                 write_csr(MODE, 8'h0c);
                 write_csr(BF_CTRL, 8'h00);
                 write_csr(AGING_LO, 8'h02);
-                expect_settings("one period byte written, TX paused", 32'h0402_400c, 16'h0000, 8'h80, 2'b00);
+                expect_settings("one period byte written, TX paused", 32'h0402_400c, 16'h0000, 2'b00);
                 write_csr(AGING_HI, 8'h01);
                 write_csr(CTRL, 8'h01);
-                expect_settings("new TinyLFU settings active", 32'h0102_400c, 16'h0000, 8'h80, 2'b10);
+                expect_settings("new TinyLFU settings active", 32'h0102_400c, 16'h0000, 2'b10);
             end
         join
         $display("PASS TinyLFU reconfiguration after TX_BUSY cleared");

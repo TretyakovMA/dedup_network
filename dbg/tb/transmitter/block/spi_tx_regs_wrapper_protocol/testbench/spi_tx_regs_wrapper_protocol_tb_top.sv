@@ -4,6 +4,7 @@ module spi_tx_regs_wrapper_protocol_tb_top;
 
     localparam time CLK_PERIOD = 20ns;
     localparam time SCLK_HALF = 4 * CLK_PERIOD;
+    localparam logic [5:0] I2C_POLL_PERIOD = 6'h2b;
 
     logic clk = 0, rst_n = 1;
     logic sclk = 0, cs_n = 1, mosi = 0, miso, spi_irq, addr_error;
@@ -98,16 +99,16 @@ module spi_tx_regs_wrapper_protocol_tb_top;
 
     task automatic test_i2c_irq();
         i2c_nack = 1;
-        expect_read(6'h09, 8'h30, 7ns);
+        expect_read(6'h09, 8'h0c, 7ns);
         if (spi_irq !== 1'b0) $fatal(1, "Masked I2C_NACK asserted SPI IRQ");
-        write_reg(6'h08, 8'h20);
+        write_reg(6'h08, 8'h08);
         if (spi_irq !== 1'b1) $fatal(1, "I2C_NACK did not assert SPI IRQ");
 
         i2c_nack = 0;
         i2c_timeout = 1;
-        expect_read(6'h09, 8'h50, 7ns);
+        expect_read(6'h09, 8'h14, 7ns);
         if (spi_irq !== 1'b0) $fatal(1, "I2C_NACK mask also enabled I2C_TIMEOUT");
-        write_reg(6'h08, 8'h40);
+        write_reg(6'h08, 8'h10);
         if (spi_irq !== 1'b1) $fatal(1, "I2C_TIMEOUT did not assert SPI IRQ");
 
         @(negedge clk);
@@ -115,11 +116,11 @@ module spi_tx_regs_wrapper_protocol_tb_top;
         i2c_bus_err_event = 1;
         @(negedge clk);
         i2c_bus_err_event = 0;
-        expect_read(6'h09, 8'h90, 7ns);
+        expect_read(6'h09, 8'h24, 7ns);
         if (spi_irq !== 1'b0) $fatal(1, "I2C_TIMEOUT mask also enabled I2C_BUS_ERR");
-        write_reg(6'h08, 8'h80);
+        write_reg(6'h08, 8'h20);
         if (spi_irq !== 1'b1) $fatal(1, "I2C_BUS_ERR did not assert SPI IRQ");
-        write_reg(6'h09, 8'h80);
+        write_reg(6'h09, 8'h20);
         if (spi_irq !== 1'b0) $fatal(1, "I2C_BUS_ERR W1C did not clear SPI IRQ");
     endtask
 
@@ -134,7 +135,7 @@ module spi_tx_regs_wrapper_protocol_tb_top;
         transfer_byte(8'h7f, response, 7); // Aborted command for an unmapped read.
         deselect_slave();
         select_slave(7ns);
-        transfer_byte(8'h16, response); // Mapped write, incomplete payload.
+        transfer_byte({1'b0, I2C_POLL_PERIOD, 1'b0}, response); // Mapped write, incomplete payload.
         transfer_byte(8'hff, response, 7);
         deselect_slave();
         select_slave(19ns);
@@ -142,21 +143,21 @@ module spi_tx_regs_wrapper_protocol_tb_top;
         transfer_byte(8'hff, response, 7);
         deselect_slave();
         expect_counts(0, 0);
-        expect_read(6'h0b, 8'h80, 19ns);
+        expect_read(I2C_POLL_PERIOD, 8'h14, 19ns);
 
         select_slave(7ns);
-        transfer_byte(8'h16, response);
+        transfer_byte({1'b0, I2C_POLL_PERIOD, 1'b0}, response);
         transfer_byte(8'ha5, response);
         transfer_byte(8'h5a, response); // Extra clocks under the same CS.
         deselect_slave();
-        expect_read(6'h0b, 8'ha5, 1ns);
+        expect_read(I2C_POLL_PERIOD, 8'ha5, 1ns);
         expect_counts(3, 0);
 
         select_slave(19ns);
         transfer_byte(8'h7f, response); // The read command completes before CS rises.
         deselect_slave();
         expect_counts(4, 1);
-        expect_read(6'h09, 8'h10, 7ns);
+        expect_read(6'h09, 8'h04, 7ns);
 
         live_status = 8'h05;
         select_slave(19ns);

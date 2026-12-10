@@ -25,7 +25,6 @@ class tx_config_seq extends tx_base_seq;
         write_reg(reg_block.AGING_PERIOD_HI,     cfg.aging_period[15:8]);
         write_reg(reg_block.BF_CTRL_REG,         cfg.get_bf_ctrl_reg_value());
         write_reg(reg_block.SLRU_CFG_REG,        cfg.slru_thresh);
-        write_reg(reg_block.HIT_RATE_THRESH_REG, cfg.hit_rate_thresh);
         write_reg(reg_block.SDR_CLK_DIV_LO,      cfg.sdr_clk_div[7:0]);
         write_reg(reg_block.SDR_CLK_DIV_HI,      cfg.sdr_clk_div[15:8]);
         write_reg(reg_block.INT_ENABLE_REG,      cfg.get_int_enable_reg_value());

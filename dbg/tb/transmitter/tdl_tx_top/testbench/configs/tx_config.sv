@@ -27,11 +27,9 @@ class tx_config extends uvm_object;
 
     slru_thresh_mode_t  slru_thresh_mode     = SLRU_NORMAL;
     rand bit [7:0]      slru_thresh          = 8'h40;
-    bit [7:0]           hit_rate_thresh      = 8'h80;
 
     rand bit            irq_fifo_overflow_en = 1'b0;
     rand bit            irq_aging_event_en   = 1'b0;
-    rand bit            irq_high_hit_rate_en = 1'b0;
     rand bit            irq_spi_addr_err_en  = 1'b0;
 
     rand bit [6:0]      i2c_sensor_addrs[]   = '{7'h48};
@@ -137,8 +135,7 @@ class tx_config extends uvm_object;
     endfunction
 
     function bit [7:0] get_int_enable_reg_value();
-        return {3'b0, irq_spi_addr_err_en, irq_high_hit_rate_en,
-                irq_aging_event_en, 1'b0, irq_fifo_overflow_en};
+        return {5'b0, irq_spi_addr_err_en, irq_aging_event_en, irq_fifo_overflow_en};
     endfunction
 
     virtual function string convert2string();
@@ -164,13 +161,12 @@ class tx_config extends uvm_object;
                       get_sclk_period(), spi_agent_cfg.prer, spi_agent_cfg.cpol, spi_agent_cfg.cpha),
             $sformatf("\n  I2C:      i2c_en=%0b  poll_period=%0d (10 ms units)  sensors=%0d%s",
                       i2c_en, i2c_poll_period, i2c_sensor_addrs.size(), i2c_slots),
-            $sformatf("\n  Policy:   algo=%s  slru_thresh_mode=%s  slru_thresh=%0d  hit_rate_thresh=0x%02h",
-                      algo_sel.name(), slru_thresh_mode.name(), slru_thresh, hit_rate_thresh),
+            $sformatf("\n  Policy:   algo=%s  slru_thresh_mode=%s  slru_thresh=%0d",
+                      algo_sel.name(), slru_thresh_mode.name(), slru_thresh),
             $sformatf("\n           aging_period_mode=%s  aging_period=%0d  aging_disable=%0b  cu_disable=%0b  bf_en=%0b",
                       aging_period_mode.name(), aging_period, aging_disable, cu_disable, bf_en),
-            $sformatf("\n  IRQ:      enable=0x%02h  fifo_overflow=%0b  aging_event=%0b  high_hit_rate=%0b  spi_addr_err=%0b",
-                      get_int_enable_reg_value(), irq_fifo_overflow_en, irq_aging_event_en,
-                      irq_high_hit_rate_en, irq_spi_addr_err_en)
+            $sformatf("\n  IRQ:      enable=0x%02h  fifo_overflow=%0b  aging_event=%0b  spi_addr_err=%0b",
+                      get_int_enable_reg_value(), irq_fifo_overflow_en, irq_aging_event_en, irq_spi_addr_err_en)
         };
     endfunction: convert2string
 endclass

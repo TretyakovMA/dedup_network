@@ -11,6 +11,7 @@ module tdl_tx_sensor_poll_tb_top;
     logic [3:0] sensor_en;
     logic [3:0][6:0] sensor_addr;
     logic [7:0] poll_period;
+    logic poll_period_write;
     logic req_valid, req_ready;
     logic [6:0] req_addr;
     logic result_valid, result_ready;
@@ -46,6 +47,7 @@ module tdl_tx_sensor_poll_tb_top;
         sensor_en = '0;
         sensor_addr = {7'h4f, 7'h4d, 7'h4b, 7'h48};
         poll_period = '0;
+        poll_period_write = 1'b0;
         req_ready = 1'b1;
         {result_valid, result_data, result_nack, result_timeout, result_bus_err} = '0;
         sample_ready = 1'b1;
@@ -55,6 +57,17 @@ module tdl_tx_sensor_poll_tb_top;
                nack_event, timeout_event} == '0, "reset left active outputs");
         @(negedge clk);
         rst_n = 1'b1;
+    endtask
+
+    // Called at a falling edge. The CSR presents the updated value after the write edge.
+    task automatic write_poll_period(input logic [7:0] value);
+        poll_period_write = 1'b1;
+        @(posedge clk);
+        check(!req_valid, "poll issued on the CSR write edge");
+        #1ns;
+        poll_period = value;
+        @(negedge clk);
+        poll_period_write = 1'b0;
     endtask
 
     task automatic expect_no_request(input int n, input string message);
@@ -162,23 +175,24 @@ module tdl_tx_sensor_poll_tb_top;
         int first_edge, long_period_edge;
         reset_dut();
         sensor_en = 4'b0101;
-        poll_period = 8'd3;
+        poll_period = 8'd8;
         expect_request(0);
         first_edge = request_edge;
         finish_read(0, 16'h1234);
 
-        poll_period = 8'hff;
+        write_poll_period(8'd4);
+        write_poll_period(8'hff);
+        expect_no_request(9, "poll used an incomplete or superseded period");
         expect_request(2);
-        check(request_edge == result_edge + 1, "slot 0 cooldown blocked independent slot 2");
         sensor_en = 4'b0001;
         finish_read(2, 16'hff00);
         expect_request(0);
-        check(request_edge - first_edge == 3 * POLL_UNIT_CYCLES,
+        check(request_edge - first_edge == 8 * POLL_UNIT_CYCLES,
               "pending slot interval changed with the register or expired one edge late");
         long_period_edge = request_edge;
         finish_read(0, '0, 3'b010);
 
-        poll_period = 8'h00;
+        write_poll_period(8'h00);
         expect_request(0);
         check(request_edge - long_period_edge == 255 * POLL_UNIT_CYCLES,
               "maximum interval overflowed or the failed attempt did not start a cooldown");

@@ -11,7 +11,7 @@ class spi_unmapped_access_seq extends uvm_sequence #(spi_transaction);
         spi_transaction req, rsp;
         req = spi_transaction::type_id::create("req");
         start_item(req);
-        req.addr = 7'h2e;
+        req.addr = 7'h2d;
         req.op   = op;
         req.data = (op == spi_transaction::WRITE) ? 8'hff : 8'h00;
         finish_item(req);
@@ -24,7 +24,7 @@ endclass
 class spi_irq_test extends spi_base_test;
     `uvm_component_utils(spi_irq_test)
 
-    localparam uvm_reg_data_t ADDR_ERR = 'h10;
+    localparam uvm_reg_data_t ADDR_ERR = 'h04;
     virtual spi_irq_check_if.monitor irq_vif;
 
     function new(string name, uvm_component parent);

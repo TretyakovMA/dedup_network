@@ -70,17 +70,12 @@ class tx_traffic_test extends tx_base_test;
                     "Invalid +SDR_SPEED=%s. Expected VERY_SLOW, SLOW, MEDIUM, FAST or VERY_FAST", sdr_speed))
             endcase
         end
-        if(!$value$plusargs("HIT_RATE_THRESH=%0d", cfg.hit_rate_thresh)) begin
-            cfg.hit_rate_thresh = 8'h80;
-        end
-
         cfg.i2c_en = 1'b1;
         cfg.i2c_poll_period = 8'd10; // 100 ms per sensor at 50 MHz, matching the LM75AD conversion period.
         if(!cfg.randomize() with {
             i2c_sensor_addrs.size() == 4;
             irq_fifo_overflow_en == 1'b0;
             irq_aging_event_en   == 1'b0;
-            irq_high_hit_rate_en == 1'b0;
             irq_spi_addr_err_en  == 1'b0;
         }) begin
             `uvm_fatal(get_name(), "Failed to randomize TX configuration")

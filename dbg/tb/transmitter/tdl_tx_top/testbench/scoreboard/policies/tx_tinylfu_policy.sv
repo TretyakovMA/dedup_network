@@ -110,14 +110,10 @@ class tx_tinylfu_policy extends tx_dedup_policy;
         // Каждый хэш получается операцией XOR четырёх табличных значений, по одному на байт слова.
         {b3, b2, b1, b0} = word;
 
-        hashes.bf1 = lookup12(BF1_B0, b0) ^ lookup12(BF1_B1, b1)
-                   ^ lookup12(BF1_B2, b2) ^ lookup12(BF1_B3, b3);
-        hashes.bf2 = lookup12(BF2_B0, b0) ^ lookup12(BF2_B1, b1)
-                   ^ lookup12(BF2_B2, b2) ^ lookup12(BF2_B3, b3);
-        hashes.cms1 = lookup8(CMS1_B0, b0) ^ lookup8(CMS1_B1, b1)
-                    ^ lookup8(CMS1_B2, b2) ^ lookup8(CMS1_B3, b3);
-        hashes.cms2 = lookup8(CMS2_B0, b0) ^ lookup8(CMS2_B1, b1)
-                    ^ lookup8(CMS2_B2, b2) ^ lookup8(CMS2_B3, b3);
+        hashes.bf1  = BF1_B0[b0] ^ BF1_B1[b1] ^ BF1_B2[b2] ^ BF1_B3[b3];
+        hashes.bf2  = BF2_B0[b0] ^ BF2_B1[b1] ^ BF2_B2[b2] ^ BF2_B3[b3];
+        hashes.cms1 = CMS1_B0[b0] ^ CMS1_B1[b1] ^ CMS1_B2[b2] ^ CMS1_B3[b3];
+        hashes.cms2 = CMS2_B0[b0] ^ CMS2_B1[b1] ^ CMS2_B2[b2] ^ CMS2_B3[b3];
 
         return hashes;
     endfunction

@@ -290,11 +290,33 @@ module tdl_i2c_master_tb_top;
         check(bus_error_count == 0, "transient SCL timeout was reported as stuck idle bus");
         $display("PASS timeout on continuous SCL stretch");
 
+        @(negedge clk);
+        timeout_scl = 8'd3;
+        issue(CMD_START);
+        target_scl_low = 1'b1;
+        fork
+            issue(CMD_WRITE, 8'h90, 1'b0, RSP_TIMEOUT);
+            begin
+                @(negedge scl_drive_low);
+                released_at = $time;
+                wait (rsp_valid);
+                check($time - released_at == 3 * 2 * 65 * CLK_PERIOD, "wrong multi-period SCL timeout");
+                target_scl_low = 1'b0;
+            end
+        join
+        wait (bus_free);
+
         // A target stuck on SDA can release it on a falling edge during bus clear.
         previous_errors = bus_error_count;
         @(negedge clk);
         target_sda_low = 1'b1;
+        @(negedge dut.sda_high);
+        released_at = $time;
+        repeat (10) @(negedge clk);
+        timeout_scl = 8'd0;
         wait (bus_recovery);
+        check($time - released_at == 3 * 2 * 65 * CLK_PERIOD,
+              "idle watchdog did not retain the threshold or timed out on the wrong clock");
         check(!busy && !cmd_ready && !rsp_valid, "bus clear must not accept commands");
         repeat (3) @(posedge scl);
         @(negedge scl);
