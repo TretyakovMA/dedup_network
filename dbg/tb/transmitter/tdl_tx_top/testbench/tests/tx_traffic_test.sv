@@ -9,6 +9,9 @@ class tx_traffic_test extends tx_base_test;
 
     virtual function void setup_tx_config();
         string algo;
+        string sdr_speed;
+        string aging_period_mode;
+        string slru_thresh_mode;
 
         if ($value$plusargs("ALGO=%s", algo)) begin
             case (algo.toupper())
@@ -32,27 +35,49 @@ class tx_traffic_test extends tx_base_test;
         if($test$plusargs("AGING_DISABLE")) begin
             cfg.aging_disable = 1;
         end
-        if(!$value$plusargs("AGING_PERIOD=%0d", cfg.aging_period)) begin
-            cfg.aging_period = 16'h0400;
+        if ($value$plusargs("AGING_PERIOD=%s", aging_period_mode)) begin
+            case (aging_period_mode.toupper())
+                "OFF":        cfg.aging_period_mode = AGING_OFF;
+                "VERY_SHORT": cfg.aging_period_mode = AGING_VERY_SHORT;
+                "SHORT":      cfg.aging_period_mode = AGING_SHORT;
+                "MEDIUM":     cfg.aging_period_mode = AGING_MEDIUM;
+                "NORMAL":     cfg.aging_period_mode = AGING_NORMAL;
+                "LONG":       cfg.aging_period_mode = AGING_LONG;
+                default: `uvm_fatal(get_name(), $sformatf(
+                    "Invalid +AGING_PERIOD=%s. Expected OFF, VERY_SHORT, SHORT, MEDIUM, NORMAL or LONG",
+                    aging_period_mode))
+            endcase
         end
-        if(!$value$plusargs("SLRU_THRESH=%0d", cfg.slru_thresh)) begin
-            cfg.slru_thresh = 8'h40;
+        if ($value$plusargs("SLRU_THRESH=%s", slru_thresh_mode)) begin
+            case (slru_thresh_mode.toupper())
+                "TINY":     cfg.slru_thresh_mode = SLRU_TINY;
+                "SMALL":    cfg.slru_thresh_mode = SLRU_SMALL;
+                "NORMAL":   cfg.slru_thresh_mode = SLRU_NORMAL;
+                "BALANCED": cfg.slru_thresh_mode = SLRU_BALANCED;
+                "LARGE":    cfg.slru_thresh_mode = SLRU_LARGE;
+                default: `uvm_fatal(get_name(), $sformatf(
+                    "Invalid +SLRU_THRESH=%s. Expected TINY, SMALL, NORMAL, BALANCED or LARGE", slru_thresh_mode))
+            endcase
         end
-        if(!$value$plusargs("SDR_CLK_DIV=%0d", cfg.sdr_clk_div)) begin
-            cfg.sdr_clk_div = 16'd20;
+        if ($value$plusargs("SDR_SPEED=%s", sdr_speed)) begin
+            case (sdr_speed.toupper())
+                "VERY_SLOW": cfg.sdr_speed = VERY_SLOW;
+                "SLOW":      cfg.sdr_speed = SLOW;
+                "MEDIUM":    cfg.sdr_speed = MEDIUM;
+                "FAST":      cfg.sdr_speed = FAST;
+                "VERY_FAST": cfg.sdr_speed = VERY_FAST;
+                default: `uvm_fatal(get_name(), $sformatf(
+                    "Invalid +SDR_SPEED=%s. Expected VERY_SLOW, SLOW, MEDIUM, FAST or VERY_FAST", sdr_speed))
+            endcase
         end
         if(!$value$plusargs("HIT_RATE_THRESH=%0d", cfg.hit_rate_thresh)) begin
             cfg.hit_rate_thresh = 8'h80;
         end
 
-        if (cfg.algo_sel == POLICY_SLRU && !(int'(cfg.slru_thresh) inside {[1:TX_DICT_SIZE-1]}))
-            `uvm_fatal(get_name(), $sformatf(
-                "Invalid +SLRU_THRESH=%0d for SLRU. Expected 1..%0d", cfg.slru_thresh, TX_DICT_SIZE-1))
-
         cfg.i2c_en = 1'b1;
-        cfg.i2c_poll_period = 0;
+        cfg.i2c_poll_period = 8'd10; // 100 ms per sensor at 50 MHz, matching the LM75AD conversion period.
         if(!cfg.randomize() with {
-            i2c_sensor_addrs.size() == 2;
+            i2c_sensor_addrs.size() == 4;
             irq_fifo_overflow_en == 1'b0;
             irq_aging_event_en   == 1'b0;
             irq_high_hit_rate_en == 1'b0;

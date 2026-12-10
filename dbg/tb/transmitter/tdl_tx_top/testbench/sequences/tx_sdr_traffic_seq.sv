@@ -5,7 +5,8 @@ class tx_sdr_traffic_seq extends tx_base_seq;
     `uvm_declare_p_sequencer(sdr_sequencer)
 
     int unsigned frame_count = 32;
-    time frame_timeout = 200ms;
+    // The first frame can include 100 ms of sensor startup and 126 ms of SDR transmission.
+    time frame_timeout = 250ms;
     time i2c_idle_timeout = 10ms;
 
     function new(string name = "tx_sdr_traffic_seq");

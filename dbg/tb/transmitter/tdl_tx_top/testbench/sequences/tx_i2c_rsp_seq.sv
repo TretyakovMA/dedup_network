@@ -5,7 +5,8 @@ class tx_i2c_rsp_seq extends tx_base_seq;
     `uvm_object_utils(tx_i2c_rsp_seq)
     `uvm_declare_p_sequencer(i2c_sequencer)
 
-    localparam time TEMP_CONVERSION_PERIOD = 100ms;
+    // LM75AD updates Temp every 100 ms in normal operation.
+    time temp_conversion_period = 100ms;
 
     function new(string name = "tx_i2c_rsp_seq");
         super.new(name);
@@ -39,7 +40,7 @@ class tx_i2c_rsp_seq extends tx_base_seq;
 
                     // Снимок Temp остаётся общим для обоих байтов текущего чтения.
                     if (!send_lsb) begin
-                        conversions_completed = ($time - started_at) / TEMP_CONVERSION_PERIOD;
+                        conversions_completed = ($time - started_at) / temp_conversion_period;
                         temp_snapshot = 'x;
                         if (conversions_completed != 0)
                             temp_snapshot = {temp_codes[(conversions_completed - 1) % $size(temp_codes)], 5'b0};
