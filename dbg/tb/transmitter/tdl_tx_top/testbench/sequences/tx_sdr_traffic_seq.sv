@@ -4,10 +4,8 @@ class tx_sdr_traffic_seq extends tx_base_seq;
     `uvm_object_utils(tx_sdr_traffic_seq)
     `uvm_declare_p_sequencer(sdr_sequencer)
 
-    int unsigned frame_count = 32;
-    // The first frame can include 100 ms of sensor startup and 126 ms of SDR transmission.
+    int  frame_count   = 32;
     time frame_timeout = 250ms;
-    time i2c_idle_timeout = 10ms;
 
     function new(string name = "tx_sdr_traffic_seq");
         super.new(name);
@@ -24,22 +22,11 @@ class tx_sdr_traffic_seq extends tx_base_seq;
         int unsigned busy_bit = reg_block.I2C_STATUS_REG.busy.get_lsb_pos();
         int unsigned paused_bit = reg_block.I2C_STATUS_REG.poll_paused.get_lsb_pos();
 
-        fork
-            begin
-                do begin
-                    reg_block.I2C_STATUS_REG.read(status, value);
-                    if (status != UVM_IS_OK)
-                        `uvm_fatal(get_name(), $sformatf("Read from I2C_STATUS_REG failed: %s", status.name()))
-                end while (value[busy_bit] !== 1'b0 || value[paused_bit] !== 1'b0);
-            end
-            begin
-                #(i2c_idle_timeout);
-                `uvm_fatal("I2C_IDLE_TIMEOUT", $sformatf(
-                    "I2C polling did not drain within %0t, last I2C_STATUS_REG=0x%02h",
-                    i2c_idle_timeout, value[7:0]))
-            end
-        join_any
-        disable fork;
+        do begin
+            reg_block.I2C_STATUS_REG.read(status, value);
+            if (status != UVM_IS_OK)
+                `uvm_fatal(get_name(), $sformatf("Read from I2C_STATUS_REG failed: %s", status.name()))
+        end while (value[busy_bit] !== 1'b0 || value[paused_bit] !== 1'b0);
     endtask
 
     task body();

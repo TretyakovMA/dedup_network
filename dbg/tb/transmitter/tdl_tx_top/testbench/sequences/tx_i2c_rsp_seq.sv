@@ -8,6 +8,7 @@ class tx_i2c_rsp_seq extends tx_base_seq;
     // LM75AD updates Temp every 100 ms in normal operation.
     time temp_conversion_period = 100ms;
     int unsigned temp_hold_probability_pct = 90;
+    int unsigned nack_probability_pct = 10;
 
     // Один код LM75AD соответствует 0,125 °C.
     localparam int TEMP_INIT_MIN_CODE = 20 * 8;
@@ -74,6 +75,8 @@ class tx_i2c_rsp_seq extends tx_base_seq;
 
         if (temp_hold_probability_pct > 100)
             `uvm_fatal(get_name(), "Temperature hold probability must be between 0 and 100 percent")
+        if (nack_probability_pct > 100)
+            `uvm_fatal(get_name(), "NACK probability must be between 0 and 100 percent")
 
         // Инициализируем ГСЧ в порядке адресов до первого запроса I2C.
         foreach (sensor_states[addr]) begin
@@ -88,7 +91,9 @@ class tx_i2c_rsp_seq extends tx_base_seq;
             case (transfer.action)
                 I2C_DRIVE_ACK: begin
                     transfer.ack = ACK;
-                    if (transfer.is_reg_addr)
+                    if (cfg.enable_drive_nack && $urandom_range(99, 0) < nack_probability_pct)
+                        transfer.ack = NACK;
+                    if (transfer.ack == ACK && transfer.is_reg_addr)
                         register_pointer[transfer.addr_sensor] = transfer.data;
                     send_lsb = 0;
                 end

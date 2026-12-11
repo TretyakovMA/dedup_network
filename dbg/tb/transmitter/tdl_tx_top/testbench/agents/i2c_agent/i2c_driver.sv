@@ -4,6 +4,7 @@ class i2c_driver extends uvm_driver #(i2c_transfer_item);
     `uvm_component_utils(i2c_driver)
 
     virtual i2c_interface.driver vif;
+    tx_config cfg;
     i2c_transfer_item item;
 
     function new(string name, uvm_component parent);
@@ -14,10 +15,26 @@ class i2c_driver extends uvm_driver #(i2c_transfer_item);
         super.connect_phase(phase);
         if (!uvm_config_db#(virtual i2c_interface.driver)::get(this, "", "vif", vif))
             `uvm_fatal(get_name(), "Failed to get I2C driver interface")
+        if (!uvm_config_db#(tx_config)::get(this, "", "tx_config", cfg) || cfg == null)
+            `uvm_fatal(get_name(), "Failed to get TX configuration")
     endfunction
 
+    task stretch_scl();
+        forever begin
+            @(negedge vif.scl);
+            vif.scl_drv <= 1'b0;
+
+            if(cfg.enable_drive_timeout)
+                #($urandom_range(cfg.get_i2c_timeout_time() * 1.05));
+            else
+                #($urandom_range(cfg.get_scl_period() * 2));
+
+            vif.scl_drv <= 1'b1;
+        end
+    endtask
+
     task drive_byte(i2c_transfer_item item);
-        foreach(item.data[i]) begin
+        foreach (item.data[i]) begin
             vif.sda_drv <= item.data[i];
             @(negedge vif.scl);
         end
@@ -33,9 +50,9 @@ class i2c_driver extends uvm_driver #(i2c_transfer_item);
 
     task drive_transaction();
         seq_item_port.get_next_item(item);
-        wait(vif.scl == 0);
+        wait (vif.scl == 0);
         case (item.action)
-            I2C_DRIVE_ACK: drive_ack(item);
+            I2C_DRIVE_ACK:  drive_ack(item);
             I2C_DRIVE_DATA: drive_byte(item);
             default: `uvm_fatal(get_name(), "Unknown I2C driver action")
         endcase
@@ -62,6 +79,12 @@ class i2c_driver extends uvm_driver #(i2c_transfer_item);
         if(item != null) begin
             seq_item_port.item_done();
             item = null;
+        end
+    endtask
+
+    task main_phase(uvm_phase phase);
+        if(cfg.enable_stretch_scl) begin
+            stretch_scl();
         end
     endtask
 

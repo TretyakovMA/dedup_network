@@ -36,6 +36,7 @@ class tx_config_seq extends tx_base_seq;
             end
             write_reg(reg_block.I2C_SENSOR_EN,       sensor_mask);
             write_reg(reg_block.I2C_POLL_PERIOD_REG, cfg.i2c_poll_period);
+            write_reg(reg_block.I2C_TIMEOUT_REG,     cfg.i2c_timeout);
             write_reg(reg_block.I2C_CTRL_REG,        8'h01); // I2C_EN
         end
 

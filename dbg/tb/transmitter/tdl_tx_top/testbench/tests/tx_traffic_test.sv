@@ -76,6 +76,9 @@ class tx_traffic_test extends tx_base_test;
         end 
 
         cfg.i2c_en = 1'b1;
+        cfg.enable_drive_nack    = $test$plusargs("DRIVE_NACK");
+        cfg.enable_stretch_scl   = $test$plusargs("STRETCH_SCL");
+        cfg.enable_drive_timeout = $test$plusargs("DRIVE_TIMEOUT");
         if(!cfg.randomize() with {
             i2c_sensor_addrs.size() == 4;
             irq_fifo_overflow_en == 1'b0;

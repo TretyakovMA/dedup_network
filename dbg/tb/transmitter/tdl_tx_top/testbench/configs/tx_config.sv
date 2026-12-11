@@ -33,9 +33,14 @@ class tx_config extends uvm_object;
     rand bit            irq_spi_addr_err_en  = 1'b0;
 
     rand bit [6:0]      i2c_sensor_addrs[]   = '{7'h48};
+    rand bit [7:0]      i2c_poll_period      = 8'h14;
+    bit[15:0]           i2c_clk_div          = 16'h00f9;
+    bit [7:0]           i2c_timeout          = 8'h40;
     bit                 i2c_en               = 1'b0;
     bit                 i2c_fast_debug       = 1'b0;
-    rand bit [7:0]      i2c_poll_period      = 8'h14;
+    bit                 enable_drive_nack    = 1'b0;
+    bit                 enable_stretch_scl   = 1'b0;
+    bit                 enable_drive_timeout = 1'b0;
 
     
     constraint sdr_clk_div_c {
@@ -128,6 +133,16 @@ class tx_config extends uvm_object;
         return 2.0 * get_sdr_half_period();
     endfunction
 
+    function realtime get_scl_period();
+        int unsigned effective_div = (i2c_clk_div < 16'd64) ? 64 : int'(i2c_clk_div);
+        return 2.0 * (effective_div + 1) * get_clk_period();
+    endfunction
+
+    function realtime get_i2c_timeout_time();
+        int unsigned timeout_periods = (i2c_timeout == 0) ? 1 : int'(i2c_timeout);
+        return timeout_periods * get_scl_period();
+    endfunction
+
     function bit [7:0] get_ctrl_reg_value();
         return {6'b0, bypass_en, tx_en};
     endfunction
@@ -165,8 +180,10 @@ class tx_config extends uvm_object;
                       clock_periods, sdr_speed.name(), sdr_clk_div),
             $sformatf("\n  SPI:      sclk=%0.3f ns  prer=%0d  CPOL=%0b  CPHA=%0b",
                       get_sclk_period(), spi_agent_cfg.prer, spi_agent_cfg.cpol, spi_agent_cfg.cpha),
-            $sformatf("\n  I2C:      i2c_en=%0b  poll_period=%0d (10 ms units)  sensors=%0d%s",
-                      i2c_en, i2c_poll_period, i2c_sensor_addrs.size(), i2c_slots),
+            $sformatf({"\n  I2C:      i2c_en=%0b  enable_drive_nack=%0b  enable_stretch_scl=%0b",
+                       "  poll_period=%0d (10 ms units)  timeout_scl=%0d  sensors=%0d%s"},
+                      i2c_en, enable_drive_nack, enable_stretch_scl, i2c_poll_period, i2c_timeout,
+                      i2c_sensor_addrs.size(), i2c_slots),
             $sformatf("\n  Policy:   algo=%s  slru_thresh_mode=%s  slru_thresh=%0d",
                       algo_sel.name(), slru_thresh_mode.name(), slru_thresh),
             $sformatf("\n           aging_period_mode=%s  aging_period=%0d  aging_disable=%0b  cu_disable=%0b  bf_en=%0b",
