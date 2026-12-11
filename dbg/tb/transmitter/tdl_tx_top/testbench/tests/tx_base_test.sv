@@ -50,7 +50,7 @@ class tx_base_test extends uvm_test;
     task reset_phase(uvm_phase phase);
         rst_seq = reset_seq::type_id::create("rst_seq");
         rst_seq.delay_time = 0;
-        rst_seq.duration_time = cfg.spi_agent_cfg.clk_period * 20;
+        rst_seq.duration_time = cfg.get_clk_period() * 20;
         phase.raise_objection(this);
         env.reg_block.reset();
         rst_seq.start(env.rst_agent.sequencer);

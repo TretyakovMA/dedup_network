@@ -70,8 +70,12 @@ class tx_traffic_test extends tx_base_test;
                     "Invalid +SDR_SPEED=%s. Expected VERY_SLOW, SLOW, MEDIUM, FAST or VERY_FAST", sdr_speed))
             endcase
         end
+        if ($test$plusargs("I2C_FAST_DEBUG")) begin
+            cfg.i2c_fast_debug = 1;
+            cfg.sdr_speed      = FAST;
+        end 
+
         cfg.i2c_en = 1'b1;
-        cfg.i2c_poll_period = 8'd10; 
         if(!cfg.randomize() with {
             i2c_sensor_addrs.size() == 4;
             irq_fifo_overflow_en == 1'b0;
@@ -89,6 +93,9 @@ class tx_traffic_test extends tx_base_test;
             begin
                 tx_i2c_rsp_seq rsp_seq = tx_i2c_rsp_seq::type_id::create("rsp_seq");
 
+                if (cfg.i2c_fast_debug)
+                    rsp_seq.temp_conversion_period = cfg.i2c_poll_period * 10ms;
+
                 if ($test$plusargs("TEMP_HOLD_HIGH"))
                     rsp_seq.temp_hold_probability_pct = $urandom_range(100, 90);
                 else if ($test$plusargs("TEMP_HOLD_MEDIUM"))
@@ -96,8 +103,8 @@ class tx_traffic_test extends tx_base_test;
                 else if ($test$plusargs("TEMP_HOLD_LOW"))
                     rsp_seq.temp_hold_probability_pct = $urandom_range(60, 50);
 
-                `uvm_info(get_name(), $sformatf("I2C temperature hold probability = %0d%%",
-                    rsp_seq.temp_hold_probability_pct), UVM_LOW)
+                `uvm_info(get_name(), $sformatf("I2C temperature hold probability = %0d%%, conversion period = %0d ms",
+                    rsp_seq.temp_hold_probability_pct, int'(rsp_seq.temp_conversion_period / 1ms)), UVM_LOW)
                 rsp_seq.start(env.i2c_agent_h.sequencer);
             end
         join_none

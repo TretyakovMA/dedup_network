@@ -34,11 +34,10 @@ class tx_config extends uvm_object;
 
     rand bit [6:0]      i2c_sensor_addrs[]   = '{7'h48};
     bit                 i2c_en               = 1'b0;
-    bit [7:0]           i2c_poll_period      = 8'h14;
+    bit                 i2c_fast_debug       = 1'b0;
+    rand bit [7:0]      i2c_poll_period      = 8'h14;
 
-    // The full SDR period is 2 * (sdr_clk_div + 1) system clock cycles.
-    // At 50 MHz, SLOW fits four 48-bit SYNC frames in 100 ms.
-    // VERY_SLOW takes more than 100 ms even for four 16-bit KEY frames.
+    
     constraint sdr_clk_div_c {
         if (sdr_speed == VERY_SLOW)
             sdr_clk_div inside {[16'd57344:16'd65535]};
@@ -50,6 +49,13 @@ class tx_config extends uvm_object;
             sdr_clk_div inside {[16'd16:16'd255]};
         else
             sdr_clk_div inside {[16'd0:16'd15]};
+    }
+
+    constraint i2c_poll_period_c {
+        if (i2c_fast_debug)
+            i2c_poll_period inside {[8'd0:8'd3]};
+        else
+            i2c_poll_period inside {[8'd10:8'd20]};
     }
 
     // TinyLFU counts committed words. Period zero disables aging and BF rotation.
