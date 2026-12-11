@@ -71,7 +71,7 @@ class tx_traffic_test extends tx_base_test;
             endcase
         end
         cfg.i2c_en = 1'b1;
-        cfg.i2c_poll_period = 8'd10; // 100 ms per sensor at 50 MHz, matching the LM75AD conversion period.
+        cfg.i2c_poll_period = 8'd10; 
         if(!cfg.randomize() with {
             i2c_sensor_addrs.size() == 4;
             irq_fifo_overflow_en == 1'b0;
@@ -88,6 +88,16 @@ class tx_traffic_test extends tx_base_test;
         fork
             begin
                 tx_i2c_rsp_seq rsp_seq = tx_i2c_rsp_seq::type_id::create("rsp_seq");
+
+                if ($test$plusargs("TEMP_HOLD_HIGH"))
+                    rsp_seq.temp_hold_probability_pct = $urandom_range(100, 90);
+                else if ($test$plusargs("TEMP_HOLD_MEDIUM"))
+                    rsp_seq.temp_hold_probability_pct = $urandom_range(80, 70);
+                else if ($test$plusargs("TEMP_HOLD_LOW"))
+                    rsp_seq.temp_hold_probability_pct = $urandom_range(60, 50);
+
+                `uvm_info(get_name(), $sformatf("I2C temperature hold probability = %0d%%",
+                    rsp_seq.temp_hold_probability_pct), UVM_LOW)
                 rsp_seq.start(env.i2c_agent_h.sequencer);
             end
         join_none

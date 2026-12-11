@@ -164,13 +164,12 @@ package tx_reg_model;
     // reg - tx_regs::int_enable_reg_t
     class tx_regs__int_enable_reg_t extends uvm_reg;
         rand uvm_reg_field fifo_overflow;
-        rand uvm_reg_field reserved_1;
         rand uvm_reg_field aging_event;
-        rand uvm_reg_field high_hit_rate;
         rand uvm_reg_field spi_addr_err;
         rand uvm_reg_field i2c_nack;
         rand uvm_reg_field i2c_timeout;
         rand uvm_reg_field i2c_bus_err;
+        rand uvm_reg_field reserved;
 
         function new(string name = "tx_regs__int_enable_reg_t");
             super.new(name, 8, UVM_NO_COVERAGE);
@@ -179,33 +178,30 @@ package tx_reg_model;
         virtual function void build();
             this.fifo_overflow = new("fifo_overflow");
             this.fifo_overflow.configure(this, 1, 0, "RW", 0, 'h0, 1, 1, 0);
-            this.reserved_1 = new("reserved_1");
-            this.reserved_1.configure(this, 1, 1, "RW", 0, 'h0, 1, 1, 0);
             this.aging_event = new("aging_event");
-            this.aging_event.configure(this, 1, 2, "RW", 0, 'h0, 1, 1, 0);
-            this.high_hit_rate = new("high_hit_rate");
-            this.high_hit_rate.configure(this, 1, 3, "RW", 0, 'h0, 1, 1, 0);
+            this.aging_event.configure(this, 1, 1, "RW", 0, 'h0, 1, 1, 0);
             this.spi_addr_err = new("spi_addr_err");
-            this.spi_addr_err.configure(this, 1, 4, "RW", 0, 'h0, 1, 1, 0);
+            this.spi_addr_err.configure(this, 1, 2, "RW", 0, 'h0, 1, 1, 0);
             this.i2c_nack = new("i2c_nack");
-            this.i2c_nack.configure(this, 1, 5, "RW", 0, 'h0, 1, 1, 0);
+            this.i2c_nack.configure(this, 1, 3, "RW", 0, 'h0, 1, 1, 0);
             this.i2c_timeout = new("i2c_timeout");
-            this.i2c_timeout.configure(this, 1, 6, "RW", 0, 'h0, 1, 1, 0);
+            this.i2c_timeout.configure(this, 1, 4, "RW", 0, 'h0, 1, 1, 0);
             this.i2c_bus_err = new("i2c_bus_err");
-            this.i2c_bus_err.configure(this, 1, 7, "RW", 0, 'h0, 1, 1, 0);
+            this.i2c_bus_err.configure(this, 1, 5, "RW", 0, 'h0, 1, 1, 0);
+            this.reserved = new("reserved");
+            this.reserved.configure(this, 2, 6, "RO", 0, 'h0, 1, 1, 0);
         endfunction : build
     endclass : tx_regs__int_enable_reg_t
 
     // reg - tx_regs::int_status_reg_t
     class tx_regs__int_status_reg_t extends uvm_reg;
         rand uvm_reg_field fifo_overflow;
-        rand uvm_reg_field reserved_1;
         rand uvm_reg_field aging_event;
-        rand uvm_reg_field high_hit_rate;
         rand uvm_reg_field spi_addr_err;
         rand uvm_reg_field i2c_nack;
         rand uvm_reg_field i2c_timeout;
         rand uvm_reg_field i2c_bus_err;
+        rand uvm_reg_field reserved;
 
         function new(string name = "tx_regs__int_status_reg_t");
             super.new(name, 8, UVM_NO_COVERAGE);
@@ -214,20 +210,18 @@ package tx_reg_model;
         virtual function void build();
             this.fifo_overflow = new("fifo_overflow");
             this.fifo_overflow.configure(this, 1, 0, "W1C", 1, 'h0, 1, 1, 0);
-            this.reserved_1 = new("reserved_1");
-            this.reserved_1.configure(this, 1, 1, "RW", 0, 'h0, 1, 1, 0);
             this.aging_event = new("aging_event");
-            this.aging_event.configure(this, 1, 2, "W1C", 1, 'h0, 1, 1, 0);
-            this.high_hit_rate = new("high_hit_rate");
-            this.high_hit_rate.configure(this, 1, 3, "W1C", 1, 'h0, 1, 1, 0);
+            this.aging_event.configure(this, 1, 1, "W1C", 1, 'h0, 1, 1, 0);
             this.spi_addr_err = new("spi_addr_err");
-            this.spi_addr_err.configure(this, 1, 4, "W1C", 1, 'h0, 1, 1, 0);
+            this.spi_addr_err.configure(this, 1, 2, "W1C", 1, 'h0, 1, 1, 0);
             this.i2c_nack = new("i2c_nack");
-            this.i2c_nack.configure(this, 1, 5, "RO", 1, 'h0, 1, 1, 0);
+            this.i2c_nack.configure(this, 1, 3, "RO", 1, 'h0, 1, 1, 0);
             this.i2c_timeout = new("i2c_timeout");
-            this.i2c_timeout.configure(this, 1, 6, "RO", 1, 'h0, 1, 1, 0);
+            this.i2c_timeout.configure(this, 1, 4, "RO", 1, 'h0, 1, 1, 0);
             this.i2c_bus_err = new("i2c_bus_err");
-            this.i2c_bus_err.configure(this, 1, 7, "W1C", 1, 'h0, 1, 1, 0);
+            this.i2c_bus_err.configure(this, 1, 5, "W1C", 1, 'h0, 1, 1, 0);
+            this.reserved = new("reserved");
+            this.reserved.configure(this, 2, 6, "RO", 0, 'h0, 1, 1, 0);
         endfunction : build
     endclass : tx_regs__int_status_reg_t
 
@@ -253,20 +247,6 @@ package tx_reg_model;
             this.reserved.configure(this, 2, 6, "RW", 0, 'h0, 1, 1, 0);
         endfunction : build
     endclass : tx_regs__crc_cfg_reg_t
-
-    // reg - tx_regs::hit_rate_thresh_reg_t
-    class tx_regs__hit_rate_thresh_reg_t extends uvm_reg;
-        rand uvm_reg_field thresh_val;
-
-        function new(string name = "tx_regs__hit_rate_thresh_reg_t");
-            super.new(name, 8, UVM_NO_COVERAGE);
-        endfunction : new
-
-        virtual function void build();
-            this.thresh_val = new("thresh_val");
-            this.thresh_val.configure(this, 8, 0, "RW", 0, 'h80, 1, 1, 0);
-        endfunction : build
-    endclass : tx_regs__hit_rate_thresh_reg_t
 
     // reg - tx_regs::cnt_32_t
     class tx_regs__cnt_32_t extends uvm_reg;
@@ -491,7 +471,6 @@ package tx_reg_model;
         rand tx_regs__int_enable_reg_t INT_ENABLE_REG;
         rand tx_regs__int_status_reg_t INT_STATUS_REG;
         rand tx_regs__crc_cfg_reg_t CRC_CFG_REG;
-        rand tx_regs__hit_rate_thresh_reg_t HIT_RATE_THRESH_REG;
         rand tx_regs__cnt_32_t CNT_TOTAL_WORDS;
         rand tx_regs__cnt_32_t CNT_KEY_FRAMES;
         rand tx_regs__cnt_32_t CNT_RAW_FRAMES;
@@ -573,106 +552,101 @@ package tx_reg_model;
 
             this.CRC_CFG_REG.build();
             this.default_map.add_reg(this.CRC_CFG_REG, 'ha);
-            this.HIT_RATE_THRESH_REG = new("HIT_RATE_THRESH_REG");
-            this.HIT_RATE_THRESH_REG.configure(this);
-
-            this.HIT_RATE_THRESH_REG.build();
-            this.default_map.add_reg(this.HIT_RATE_THRESH_REG, 'hb);
             this.CNT_TOTAL_WORDS = new("CNT_TOTAL_WORDS");
             this.CNT_TOTAL_WORDS.configure(this);
 
             this.CNT_TOTAL_WORDS.build();
-            this.default_map.add_reg(this.CNT_TOTAL_WORDS, 'hc);
+            this.default_map.add_reg(this.CNT_TOTAL_WORDS, 'hb);
             this.CNT_KEY_FRAMES = new("CNT_KEY_FRAMES");
             this.CNT_KEY_FRAMES.configure(this);
 
             this.CNT_KEY_FRAMES.build();
-            this.default_map.add_reg(this.CNT_KEY_FRAMES, 'h10);
+            this.default_map.add_reg(this.CNT_KEY_FRAMES, 'hf);
             this.CNT_RAW_FRAMES = new("CNT_RAW_FRAMES");
             this.CNT_RAW_FRAMES.configure(this);
 
             this.CNT_RAW_FRAMES.build();
-            this.default_map.add_reg(this.CNT_RAW_FRAMES, 'h14);
+            this.default_map.add_reg(this.CNT_RAW_FRAMES, 'h13);
             this.CNT_SYNC_FRAMES = new("CNT_SYNC_FRAMES");
             this.CNT_SYNC_FRAMES.configure(this);
 
             this.CNT_SYNC_FRAMES.build();
-            this.default_map.add_reg(this.CNT_SYNC_FRAMES, 'h18);
+            this.default_map.add_reg(this.CNT_SYNC_FRAMES, 'h17);
             this.CNT_BF_FILTERED = new("CNT_BF_FILTERED");
             this.CNT_BF_FILTERED.configure(this);
 
             this.CNT_BF_FILTERED.build();
-            this.default_map.add_reg(this.CNT_BF_FILTERED, 'h1c);
+            this.default_map.add_reg(this.CNT_BF_FILTERED, 'h1b);
             this.SDR_CLK_DIV_LO = new("SDR_CLK_DIV_LO");
             this.SDR_CLK_DIV_LO.configure(this);
 
             this.SDR_CLK_DIV_LO.build();
-            this.default_map.add_reg(this.SDR_CLK_DIV_LO, 'h20);
+            this.default_map.add_reg(this.SDR_CLK_DIV_LO, 'h1f);
             this.SDR_CLK_DIV_HI = new("SDR_CLK_DIV_HI");
             this.SDR_CLK_DIV_HI.configure(this);
 
             this.SDR_CLK_DIV_HI.build();
-            this.default_map.add_reg(this.SDR_CLK_DIV_HI, 'h21);
+            this.default_map.add_reg(this.SDR_CLK_DIV_HI, 'h20);
             this.I2C_CTRL_REG = new("I2C_CTRL_REG");
             this.I2C_CTRL_REG.configure(this);
 
             this.I2C_CTRL_REG.build();
-            this.default_map.add_reg(this.I2C_CTRL_REG, 'h22);
+            this.default_map.add_reg(this.I2C_CTRL_REG, 'h21);
             this.I2C_CLK_DIV_LO = new("I2C_CLK_DIV_LO");
             this.I2C_CLK_DIV_LO.configure(this);
 
             this.I2C_CLK_DIV_LO.build();
-            this.default_map.add_reg(this.I2C_CLK_DIV_LO, 'h23);
+            this.default_map.add_reg(this.I2C_CLK_DIV_LO, 'h22);
             this.I2C_CLK_DIV_HI = new("I2C_CLK_DIV_HI");
             this.I2C_CLK_DIV_HI.configure(this);
 
             this.I2C_CLK_DIV_HI.build();
-            this.default_map.add_reg(this.I2C_CLK_DIV_HI, 'h24);
+            this.default_map.add_reg(this.I2C_CLK_DIV_HI, 'h23);
             this.I2C_SENSOR_EN = new("I2C_SENSOR_EN");
             this.I2C_SENSOR_EN.configure(this);
 
             this.I2C_SENSOR_EN.build();
-            this.default_map.add_reg(this.I2C_SENSOR_EN, 'h25);
+            this.default_map.add_reg(this.I2C_SENSOR_EN, 'h24);
             this.I2C_SENSOR_ADDR0 = new("I2C_SENSOR_ADDR0");
             this.I2C_SENSOR_ADDR0.configure(this);
 
             this.I2C_SENSOR_ADDR0.build();
-            this.default_map.add_reg(this.I2C_SENSOR_ADDR0, 'h26);
+            this.default_map.add_reg(this.I2C_SENSOR_ADDR0, 'h25);
             this.I2C_SENSOR_ADDR1 = new("I2C_SENSOR_ADDR1");
             this.I2C_SENSOR_ADDR1.configure(this);
 
             this.I2C_SENSOR_ADDR1.build();
-            this.default_map.add_reg(this.I2C_SENSOR_ADDR1, 'h27);
+            this.default_map.add_reg(this.I2C_SENSOR_ADDR1, 'h26);
             this.I2C_SENSOR_ADDR2 = new("I2C_SENSOR_ADDR2");
             this.I2C_SENSOR_ADDR2.configure(this);
 
             this.I2C_SENSOR_ADDR2.build();
-            this.default_map.add_reg(this.I2C_SENSOR_ADDR2, 'h28);
+            this.default_map.add_reg(this.I2C_SENSOR_ADDR2, 'h27);
             this.I2C_SENSOR_ADDR3 = new("I2C_SENSOR_ADDR3");
             this.I2C_SENSOR_ADDR3.configure(this);
 
             this.I2C_SENSOR_ADDR3.build();
-            this.default_map.add_reg(this.I2C_SENSOR_ADDR3, 'h29);
+            this.default_map.add_reg(this.I2C_SENSOR_ADDR3, 'h28);
             this.I2C_STATUS_REG = new("I2C_STATUS_REG");
             this.I2C_STATUS_REG.configure(this);
 
             this.I2C_STATUS_REG.build();
-            this.default_map.add_reg(this.I2C_STATUS_REG, 'h2a);
+            this.default_map.add_reg(this.I2C_STATUS_REG, 'h29);
             this.I2C_TIMEOUT_REG = new("I2C_TIMEOUT_REG");
             this.I2C_TIMEOUT_REG.configure(this);
 
             this.I2C_TIMEOUT_REG.build();
-            this.default_map.add_reg(this.I2C_TIMEOUT_REG, 'h2b);
+            this.default_map.add_reg(this.I2C_TIMEOUT_REG, 'h2a);
             this.I2C_POLL_PERIOD_REG = new("I2C_POLL_PERIOD_REG");
             this.I2C_POLL_PERIOD_REG.configure(this);
 
             this.I2C_POLL_PERIOD_REG.build();
-            this.default_map.add_reg(this.I2C_POLL_PERIOD_REG, 'h2c);
+            this.default_map.add_reg(this.I2C_POLL_PERIOD_REG, 'h2b);
             this.I2C_SENSOR_ERR_REG = new("I2C_SENSOR_ERR_REG");
             this.I2C_SENSOR_ERR_REG.configure(this);
 
             this.I2C_SENSOR_ERR_REG.build();
-            this.default_map.add_reg(this.I2C_SENSOR_ERR_REG, 'h2d);
+            this.default_map.add_reg(this.I2C_SENSOR_ERR_REG, 'h2c);
         endfunction : build
     endclass : tx_regs
 
