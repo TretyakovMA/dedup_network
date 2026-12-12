@@ -26,4 +26,4 @@ tx_lfu_test:         TEST_SETUP += +ALGO=LFU
 tx_tinylfu_bf_test:  TEST_SETUP += +ALGO=TINYLFU +BF_EN
 
 tx_tinylfu_nack_test: TEST_SETUP += +ALGO=TINYLFU +DRIVE_NACK +I2C_FAST_DEBUG
-tx_tinylfu_str_test: TEST_SETUP += +ALGO=TINYLFU +STRETCH_SCL +I2C_FAST_DEBUG +DRIVE_TIMEOUT
+tx_tinylfu_str_test:  TEST_SETUP += +ALGO=TINYLFU +STRETCH_SCL +I2C_FAST_DEBUG +DRIVE_TIMEOUT

@@ -89,13 +89,14 @@ class i2c_monitor extends uvm_monitor;
 
     task collect_read(i2c_transaction tr, i2c_transfer_item transfer);
         forever begin
-            bit[7:0] data_byte;
+            bit[7:0]  data_byte;
+            i2c_ack_t ack;
             transfer.action = I2C_DRIVE_DATA;
             req_ap.write(transfer);
             collect_byte(data_byte);
             tr.data.push_back(data_byte);
-            collect_ack(tr.ack);
-            if(tr.ack == NACK) begin
+            collect_ack(ack);
+            if(ack == NACK) begin
                 wait_stop();
                 return;
             end

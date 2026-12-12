@@ -11,12 +11,14 @@ class tx_scoreboard extends uvm_scoreboard;
     `uvm_analysis_imp_decl(_spi_irq)
     `uvm_analysis_imp_decl(_sdr)
     `uvm_analysis_imp_decl(_exp_spi)
+    `uvm_analysis_imp_decl(_exp_spi_irq)
     `uvm_analysis_imp_decl(_exp_sdr)
 
     uvm_analysis_imp_spi #(spi_transaction, tx_scoreboard)       spi_ap;
     uvm_analysis_imp_spi_irq #(bit, tx_scoreboard)               spi_irq_ap;
     uvm_analysis_imp_sdr #(sdr_transaction, tx_scoreboard)       sdr_ap;
     uvm_analysis_imp_exp_spi #(spi_transaction, tx_scoreboard)   exp_spi_ap;
+    uvm_analysis_imp_exp_spi_irq #(bit, tx_scoreboard)           exp_spi_irq_ap;
     uvm_analysis_imp_exp_sdr #(sdr_transaction, tx_scoreboard)   exp_sdr_ap;
 
     tx_ref_model    ref_model;
@@ -24,6 +26,7 @@ class tx_scoreboard extends uvm_scoreboard;
     sdr_transaction exp_sdr_q[$];
     spi_transaction exp_spi_q[$];
     int unsigned    spi_irq_count = 0;
+    int unsigned    exp_spi_irq_count = 0;
 
     function void build_phase(uvm_phase phase);
         super.build_phase(phase);
@@ -31,12 +34,14 @@ class tx_scoreboard extends uvm_scoreboard;
         spi_irq_ap  = new("spi_irq_ap", this);
         sdr_ap      = new("sdr_ap", this);
         exp_spi_ap  = new("exp_spi_ap", this);
+        exp_spi_irq_ap = new("exp_spi_irq_ap", this);
         exp_sdr_ap  = new("exp_sdr_ap", this);
         ref_model   = tx_ref_model::type_id::create("ref_model", this);
     endfunction: build_phase
 
     function void connect_phase(uvm_phase phase);
         ref_model.exp_spi_ap.connect(this.exp_spi_ap);
+        ref_model.exp_spi_irq_ap.connect(this.exp_spi_irq_ap);
         ref_model.exp_sdr_ap.connect(this.exp_sdr_ap);
     endfunction
 
@@ -48,6 +53,10 @@ class tx_scoreboard extends uvm_scoreboard;
     function void write_spi_irq(bit irq);
         spi_irq_count += irq;
         `uvm_info(get_name(), $sformatf("SPI IRQ count = %0d", spi_irq_count), UVM_LOW)
+    endfunction
+
+    function void write_exp_spi_irq(bit irq);
+        exp_spi_irq_count += irq;
     endfunction
 
     function void write_sdr(sdr_transaction tr);
@@ -69,14 +78,12 @@ class tx_scoreboard extends uvm_scoreboard;
     endfunction
     
 
-    task reset_phase(uvm_phase phase);
-        exp_sdr_q.delete();
-        exp_spi_q.delete();
-    endtask
-
     function void check_phase(uvm_phase phase);
         super.check_phase(phase);
-        `uvm_info(get_name(), $sformatf("SPI IRQ count = %0d", spi_irq_count), UVM_LOW)
+
+        if (spi_irq_count != exp_spi_irq_count)
+            `uvm_error(get_name(), $sformatf("Expected %0d SPI IRQ edge(s), observed %0d",
+                                            exp_spi_irq_count, spi_irq_count))
 
         // Транзакции, оставшиеся в очередях к концу теста, считаются пропущенными.
         if (exp_sdr_q.size() != 0)

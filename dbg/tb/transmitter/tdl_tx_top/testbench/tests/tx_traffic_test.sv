@@ -81,9 +81,10 @@ class tx_traffic_test extends tx_base_test;
         cfg.enable_drive_timeout = $test$plusargs("DRIVE_TIMEOUT");
         if(!cfg.randomize() with {
             i2c_sensor_addrs.size() == 4;
-            irq_fifo_overflow_en == 1'b0;
-            irq_aging_event_en   == 1'b0;
-            irq_spi_addr_err_en  == 1'b0;
+            irq_fifo_overflow_en    == 0;
+            irq_aging_event_en      == 0;
+            irq_spi_addr_err_en     == 0;
+            irq_i2c_nack_en         == 1;
         }) begin
             `uvm_fatal(get_name(), "Failed to randomize TX configuration")
         end

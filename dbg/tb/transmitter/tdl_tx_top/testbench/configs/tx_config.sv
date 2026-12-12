@@ -31,6 +31,7 @@ class tx_config extends uvm_object;
     rand bit            irq_fifo_overflow_en = 1'b0;
     rand bit            irq_aging_event_en   = 1'b0;
     rand bit            irq_spi_addr_err_en  = 1'b0;
+    rand bit            irq_i2c_nack_en      = 1'b0;
 
     rand bit [6:0]      i2c_sensor_addrs[]   = '{7'h48};
     rand bit [7:0]      i2c_poll_period      = 8'h14;
@@ -156,7 +157,7 @@ class tx_config extends uvm_object;
     endfunction
 
     function bit [7:0] get_int_enable_reg_value();
-        return {5'b0, irq_spi_addr_err_en, irq_aging_event_en, irq_fifo_overflow_en};
+        return {4'b0, irq_i2c_nack_en, irq_spi_addr_err_en, irq_aging_event_en, irq_fifo_overflow_en};
     endfunction
 
     virtual function string convert2string();
@@ -188,8 +189,9 @@ class tx_config extends uvm_object;
                       algo_sel.name(), slru_thresh_mode.name(), slru_thresh),
             $sformatf("\n           aging_period_mode=%s  aging_period=%0d  aging_disable=%0b  cu_disable=%0b  bf_en=%0b",
                       aging_period_mode.name(), aging_period, aging_disable, cu_disable, bf_en),
-            $sformatf("\n  IRQ:      enable=0x%02h  fifo_overflow=%0b  aging_event=%0b  spi_addr_err=%0b",
-                      get_int_enable_reg_value(), irq_fifo_overflow_en, irq_aging_event_en, irq_spi_addr_err_en)
+            $sformatf("\n  IRQ:      enable=0x%02h  fifo_overflow=%0b  aging_event=%0b  spi_addr_err=%0b  i2c_nack=%0b",
+                      get_int_enable_reg_value(), irq_fifo_overflow_en, irq_aging_event_en, irq_spi_addr_err_en,
+                      irq_i2c_nack_en)
         };
     endfunction: convert2string
 endclass
