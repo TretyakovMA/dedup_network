@@ -15,7 +15,7 @@ addrmap tx_regs {
     default accesswidth = 8;
 
     /* -------------------------------------------------------------------------
-     * 0x00 - CTRL_REG (Control Register) - TX-Local (Немедленное действие)
+     * 0x00 - CTRL_REG (Control Register) - TX-Local
      * ------------------------------------------------------------------------- */
     reg ctrl_reg_t {
         name = "Control Register";
@@ -23,9 +23,11 @@ addrmap tx_regs {
 
         field {
             name  = "TX_EN";
-            desc  = "Включение передатчика: 1 = активен, 0 = заблокирован";
-            sw    = rw; 
+            desc  = "Разрешение извлечения измерений из FIFO и передачи по SDR. Опрос датчиков управляется независимо.";
+            sw    = rw;
             hw    = r;
+            hwclr;
+            precedence = hw;
             reset = 1'b0;
         } tx_en[0:0];
 
@@ -38,25 +40,33 @@ addrmap tx_regs {
         } bypass_en[1:1];
 
         field {
-            name  = "SOFT_RESET";
-            desc  = "Программный сброс FSM и FIFO передатчика";
-            sw    = rw; 
+            name  = "REFRESH_EN";
+            desc  = "При включении каждое P-е попадание в строку даёт REFRESH_SYNC вместо KEY";
+            sw    = rw;
             hw    = r;
             reset = 1'b0;
-        } soft_reset[2:2];
+        } refresh_en[2:2];
+
+        field {
+            name  = "REFRESH_PERIOD";
+            desc  = "Период обновления строки в попаданиях. Коды 00, 01, 10 и 11 задают 16, 8, 32 и 64 соответственно.";
+            sw    = rw;
+            hw    = r;
+            reset = 2'b00;
+        } refresh_period[4:3];
 
         field {
             name  = "RESERVED";
-            desc  = "Зарезервировано";
-            sw    = rw; 
-            hw    = r;
-            reset = 5'b00000;
-        } reserved[7:3];
+            desc  = "Зарезервировано, при чтении равно нулю";
+            sw    = r;
+            hw    = na;
+            reset = 3'b000;
+        } reserved[7:5];
     };
     ctrl_reg_t CTRL_REG @ 0x00;
 
     /* -------------------------------------------------------------------------
-     * 0x01 - MODE_REG (Algorithm Selection Register) - In-Band Sync
+     * 0x01 - MODE_REG (Algorithm Selection Register) - TX-Local
      * ------------------------------------------------------------------------- */
     reg mode_reg_t {
         name = "Mode Register";
@@ -87,12 +97,20 @@ addrmap tx_regs {
         } aging_disable[3:3];
 
         field {
-            name  = "RESERVED";
-            desc  = "Зарезервировано";
-            sw    = rw; 
+            name  = "BF_EN";
+            desc  = "Включение фильтра Блума в TinyLFU. При отключении история сохраняется, ротация приостанавливается.";
+            sw    = rw;
             hw    = r;
-            reset = 4'b0000;
-        } reserved[7:4];
+            reset = 1'b1;
+        } bf_en[4:4];
+
+        field {
+            name  = "RESERVED";
+            desc  = "Зарезервировано, при чтении равно нулю";
+            sw    = r;
+            hw    = na;
+            reset = 3'b000;
+        } reserved[7:5];
     };
     mode_reg_t MODE_REG @ 0x01;
 
@@ -131,50 +149,7 @@ addrmap tx_regs {
     aging_period_hi_t AGING_PERIOD_HI @ 0x03;
 
     /* -------------------------------------------------------------------------
-     * 0x04 - BF_CTRL_REG (Bloom Filter Control Register) - TX-Local / Strobes
-     * ------------------------------------------------------------------------- */
-    reg bf_ctrl_reg_t {
-        name = "Bloom Filter Control Register";
-        desc = "Управление фильтрами Блума и стробы очистки/ротации";
-
-        field {
-            name  = "BF_EN";
-            desc  = "Включение фильтрации Блума: 1 = включено, 0 = выключено";
-            sw    = rw; 
-            hw    = r;
-            reset = 1'b1;
-        } bf_en[0:0];
-
-        field {
-            name  = "FORCE_ROTATE";
-            desc  = "Принудительная ротация фильтров Блума (самосбрасываемый строб)";
-            sw    = w; 
-            hw    = r; 
-            reset = 1'b0;
-            singlepulse;
-        } force_rotate[1:1];
-
-        field {
-            name  = "BF_RESET";
-            desc  = "Полная очистка обоих фильтров Блума (самосбрасываемый строб)";
-            sw    = w; 
-            hw    = r; 
-            reset = 1'b0;
-            singlepulse;
-        } bf_reset[2:2];
-
-        field {
-            name  = "RESERVED";
-            desc  = "Зарезервировано";
-            sw    = rw; 
-            hw    = r;
-            reset = 5'b00000;
-        } reserved[7:3];
-    };
-    bf_ctrl_reg_t BF_CTRL_REG @ 0x04;
-
-    /* -------------------------------------------------------------------------
-     * 0x05 - SLRU_CFG_REG (SLRU Configuration)
+     * 0x04 - SLRU_CFG_REG (SLRU Configuration)
      * ------------------------------------------------------------------------- */
     reg slru_cfg_reg_t {
         name = "SLRU Configuration Register";
@@ -188,45 +163,58 @@ addrmap tx_regs {
             reset = 8'h40;
         } slru_thresh[7:0];
     };
-    slru_cfg_reg_t SLRU_CFG_REG @ 0x05;
+    slru_cfg_reg_t SLRU_CFG_REG @ 0x04;
 
     /* -------------------------------------------------------------------------
-     * 0x06 - CMD_REG (Command Register) - Strobes
+     * 0x05 - CMD_REG (Command Register) - W1S / WO
      * ------------------------------------------------------------------------- */
     reg cmd_reg_t {
         name = "Command Register";
-        desc = "Стробы команд управления (WO Strobes, Auto-Clearing)";
+        desc = "Управление программным сбросом TX и очисткой статистики";
 
         field {
-            name  = "FLUSH_DICT_CMD";
-            desc  = "Запрос синхронного сброса словарей (отправка 0xE4 по шине)";
-            sw    = w; 
-            hw    = r; 
-            reset = 1'b0;
-            singlepulse;
-        } flush_dict_cmd[0:0];
+            name    = "SOFT_RESET";
+            desc    = "Запись единицы запрашивает штатный сброс TX с очисткой словаря. Бит установлен до завершения штатного или принудительного сброса.";
+            sw      = rw;
+            hw      = r;
+            onwrite = woset;
+            hwclr;
+            precedence = hw;
+            reset   = 1'b0;
+        } soft_reset[0:0];
 
         field {
             name  = "CLR_COUNTERS_CMD";
-            desc  = "Однотактный импульс сброса всех счетчиков";
-            sw    = w; 
-            hw    = r; 
+            desc  = "Очистка шести счётчиков производительности без изменения словаря и состояния политик";
+            sw    = w;
+            hw    = r;
             reset = 1'b0;
             singlepulse;
         } clr_counters_cmd[1:1];
 
         field {
-            name  = "RESERVED";
-            desc  = "Зарезервировано";
-            sw    = rw; 
+            name  = "FORCE_RESET";
+            desc  = "Принудительный сброс TX без ожидания готовности RX. Имеет приоритет над штатным сбросом.";
+            sw    = w;
             hw    = r;
-            reset = 6'b00000;
-        } reserved[7:2];
+            reset = 1'b0;
+            singlepulse;
+        } force_reset[2:2];
+
+        soft_reset->hwset = force_reset;
+
+        field {
+            name  = "RESERVED";
+            desc  = "Зарезервировано, при чтении равно нулю";
+            sw    = r;
+            hw    = na;
+            reset = 5'b00000;
+        } reserved[7:3];
     };
-    cmd_reg_t CMD_REG @ 0x06;
+    cmd_reg_t CMD_REG @ 0x05;
 
     /* -------------------------------------------------------------------------
-     * 0x07 - STATUS_REG (Status Register) - Read Only
+     * 0x06 - STATUS_REG (Status Register) - Read Only
      * ------------------------------------------------------------------------- */
     reg status_reg_t {
         name = "Status Register";
@@ -242,7 +230,7 @@ addrmap tx_regs {
 
         field {
             name  = "IN_FIFO_FULL";
-            desc  = "Входное FIFO переполнено";
+            desc  = "Входное FIFO заполнено";
             sw    = r; 
             hw    = w;
             reset = 1'b0;
@@ -250,32 +238,24 @@ addrmap tx_regs {
 
         field {
             name  = "TX_BUSY";
-            desc  = "1 — в тракте остаются принятые данные или продолжается их обслуживание политикой. 0 — все принятые данные переданы по SDR и обслуживание завершено.";
+            desc  = "В тракте остаются принятые данные или продолжается их обслуживание политикой. Завершение программного сброса отражает CMD_REG.SOFT_RESET.";
             sw    = r;
             hw    = w;
             reset = 1'b0;
         } tx_busy[2:2];
 
         field {
-            name  = "FLUSH_BUSY";
-            desc  = "Флаг выполнения сброса словаря и отправки 0xE4";
-            sw    = r; 
-            hw    = w;
-            reset = 1'b0;
-        } flush_busy[3:3];
-
-        field {
-            name  = "RESET_BUSY";
-            desc  = "Процесс аппаратной инициализации BRAM";
-            sw    = r; 
-            hw    = w;
-            reset = 1'b0;
-        } reset_busy[4:4];
+            name  = "RESERVED";
+            desc  = "Зарезервировано, при чтении равно нулю";
+            sw    = r;
+            hw    = na;
+            reset = 5'b00000;
+        } reserved[7:3];
     };
-    status_reg_t STATUS_REG @ 0x07;
+    status_reg_t STATUS_REG @ 0x06;
 
     /* -------------------------------------------------------------------------
-     * 0x08 - INT_ENABLE_REG (Interrupt Enable Register)
+     * 0x07 - INT_ENABLE_REG (Interrupt Enable Register)
      * ------------------------------------------------------------------------- */
     reg int_enable_reg_t {
         name = "Interrupt Enable Register";
@@ -337,10 +317,10 @@ addrmap tx_regs {
             reset = 2'b00;
         } reserved[7:6];
     };
-    int_enable_reg_t INT_ENABLE_REG @ 0x08;
+    int_enable_reg_t INT_ENABLE_REG @ 0x07;
 
     /* -------------------------------------------------------------------------
-     * 0x09 - INT_STATUS_REG (Interrupt Status Register) - W1C / RO
+     * 0x08 - INT_STATUS_REG (Interrupt Status Register) - W1C / RO
      * ------------------------------------------------------------------------- */
     reg int_status_reg_t {
         name = "Interrupt Status Register";
@@ -416,48 +396,7 @@ addrmap tx_regs {
             reset = 2'b00;
         } reserved[7:6];
     };
-    int_status_reg_t INT_STATUS_REG @ 0x09;
-
-    /* -------------------------------------------------------------------------
-     * 0x0A - CRC_CFG_REG (CRC Configuration Register) - In-Band Sync
-     * ------------------------------------------------------------------------- */
-    reg crc_cfg_reg_t {
-        name = "CRC Configuration Register";
-        desc = "Настройка режима расчета и передачи контрольных сумм CRC";
-
-        field {
-            name  = "CRC_EN";
-            desc  = "1 = Включение контроля CRC, 0 = Отключение";
-            sw    = rw; 
-            hw    = r;
-            reset = 1'b1;
-        } crc_en[0:0];
-
-        field {
-            name  = "CRC_MODE";
-            desc  = "Режим: 00 = Idle/Pause, 01 = Block Mode, 10 = Continuous Mode";
-            sw    = rw; 
-            hw    = r;
-            reset = 2'b00;
-        } crc_mode[2:1];
-
-        field {
-            name  = "BLOCK_SIZE";
-            desc  = "Длина блока M: 000=8, 001=16, 010=32, 011=64 слов";
-            sw    = rw; 
-            hw    = r;
-            reset = 3'b000;
-        } block_size[5:3];
-
-        field {
-            name  = "RESERVED";
-            desc  = "Зарезервировано";
-            sw    = rw; 
-            hw    = r;
-            reset = 2'b00;
-        } reserved[7:6];
-    };
-    crc_cfg_reg_t CRC_CFG_REG @ 0x0A;
+    int_status_reg_t INT_STATUS_REG @ 0x08;
 
     /* -------------------------------------------------------------------------
      * 32-битные счетчики метрик (Read-Shadowed / Latch-on-Read, по 4 байта)
@@ -477,14 +416,15 @@ addrmap tx_regs {
         } val[31:0] = 32'h00000000;
     };
 
-    cnt_32_t CNT_TOTAL_WORDS  @ 0x0B;
-    cnt_32_t CNT_KEY_FRAMES   @ 0x0F;
-    cnt_32_t CNT_RAW_FRAMES   @ 0x13;
-    cnt_32_t CNT_SYNC_FRAMES  @ 0x17;
-    cnt_32_t CNT_BF_FILTERED  @ 0x1B;
+    cnt_32_t CNT_TOTAL_WORDS     @ 0x09;
+    cnt_32_t CNT_KEY_FRAMES      @ 0x0D;
+    cnt_32_t CNT_RAW_FRAMES      @ 0x11;
+    cnt_32_t CNT_SYNC_FRAMES     @ 0x15;
+    cnt_32_t CNT_REFRESH_FRAMES  @ 0x19;
+    cnt_32_t CNT_BF_FILTERED     @ 0x1D;
 
     /* -------------------------------------------------------------------------
-     * 0x1F - 0x20 - SDR clock divider (16-bit, little endian)
+     * 0x21 - 0x22 - SDR clock divider (16-bit, little endian)
      * ------------------------------------------------------------------------- */
     reg sdr_clk_div_lo_t {
         name = "SDR Clock Divider Low Byte";
@@ -496,7 +436,7 @@ addrmap tx_regs {
             hw    = r;
             reset = 8'h00;
         } val[7:0];
-    } SDR_CLK_DIV_LO @ 0x1F;
+    } SDR_CLK_DIV_LO @ 0x21;
 
     reg sdr_clk_div_hi_t {
         name = "SDR Clock Divider High Byte";
@@ -508,17 +448,17 @@ addrmap tx_regs {
             hw    = r;
             reset = 8'h00;
         } val[7:0];
-    } SDR_CLK_DIV_HI @ 0x20;
+    } SDR_CLK_DIV_HI @ 0x22;
 
     /* -------------------------------------------------------------------------
-     * 0x21 - I2C_CTRL_REG
+     * 0x23 - I2C_CTRL_REG
      * ------------------------------------------------------------------------- */
     reg i2c_ctrl_reg_t {
         name = "I2C Control Register";
         desc = "Управление I2C-контроллером и циклическим опросом датчиков";
         field {
             name  = "I2C_EN";
-            desc  = "Разрешение работы I2C-контроллера";
+            desc  = "Разрешение работы мастера I²C, контроля зависания и восстановления шины в простое";
             sw    = rw;
             hw    = r;
             reset = 1'b0;
@@ -528,6 +468,8 @@ addrmap tx_regs {
             desc  = "Разрешение циклического опроса при I2C_EN = 1. При снятии POLL_EN текущая транзакция завершается.";
             sw    = rw;
             hw    = r;
+            hwclr;
+            precedence = hw;
             reset = 1'b0;
         } poll_en[1:1];
         field {
@@ -537,7 +479,7 @@ addrmap tx_regs {
             hw    = r;
             reset = 6'b000000;
         } reserved[7:2];
-    } I2C_CTRL_REG @ 0x21;
+    } I2C_CTRL_REG @ 0x23;
 
     /* 16-bit I2C clock divider split into byte registers for 8-bit SPI access. */
     reg i2c_clk_div_byte_t {
@@ -550,7 +492,7 @@ addrmap tx_regs {
             hw    = r;
             reset = 8'hF9;
         } val[7:0];
-    } I2C_CLK_DIV_LO @ 0x22;
+    } I2C_CLK_DIV_LO @ 0x24;
 
     reg i2c_clk_div_hi_t {
         name = "I2C Clock Divider High Byte";
@@ -562,10 +504,10 @@ addrmap tx_regs {
             hw    = r;
             reset = 8'h00;
         } val[7:0];
-    } I2C_CLK_DIV_HI @ 0x23;
+    } I2C_CLK_DIV_HI @ 0x25;
 
     /* -------------------------------------------------------------------------
-     * 0x24 - I2C_SENSOR_EN
+     * 0x26 - I2C_SENSOR_EN
      * ------------------------------------------------------------------------- */
     reg i2c_sensor_en_t {
         name = "I2C Sensor Enable Register";
@@ -584,7 +526,7 @@ addrmap tx_regs {
             hw    = r;
             reset = 4'b0000;
         } reserved[7:4];
-    } I2C_SENSOR_EN @ 0x24;
+    } I2C_SENSOR_EN @ 0x26;
 
     /* Per-sensor 7-bit I2C addresses. */
     reg i2c_sensor_addr_t {
@@ -604,14 +546,14 @@ addrmap tx_regs {
             hw    = r;
             reset = 1'b0;
         } reserved[7:7];
-    } I2C_SENSOR_ADDR0 @ 0x25;
+    } I2C_SENSOR_ADDR0 @ 0x27;
 
-    i2c_sensor_addr_t I2C_SENSOR_ADDR1 @ 0x26;
-    i2c_sensor_addr_t I2C_SENSOR_ADDR2 @ 0x27;
-    i2c_sensor_addr_t I2C_SENSOR_ADDR3 @ 0x28;
+    i2c_sensor_addr_t I2C_SENSOR_ADDR1 @ 0x28;
+    i2c_sensor_addr_t I2C_SENSOR_ADDR2 @ 0x29;
+    i2c_sensor_addr_t I2C_SENSOR_ADDR3 @ 0x2A;
 
     /* -------------------------------------------------------------------------
-     * 0x29 - I2C_STATUS_REG
+     * 0x2B - I2C_STATUS_REG
      * ------------------------------------------------------------------------- */
     reg i2c_status_reg_t {
         name = "I2C Status Register";
@@ -644,10 +586,10 @@ addrmap tx_regs {
             hw    = w;
             reset = 5'b00000;
         } reserved[7:3];
-    } I2C_STATUS_REG @ 0x29;
+    } I2C_STATUS_REG @ 0x2B;
 
     /* -------------------------------------------------------------------------
-     * 0x2A - I2C_TIMEOUT_REG
+     * 0x2C - I2C_TIMEOUT_REG
      * ------------------------------------------------------------------------- */
     reg i2c_timeout_reg_t {
         name = "I2C Timeout Register";
@@ -659,7 +601,7 @@ addrmap tx_regs {
             hw    = r;
             reset = 8'h40;
         } val[7:0];
-    } I2C_TIMEOUT_REG @ 0x2A;
+    } I2C_TIMEOUT_REG @ 0x2C;
 
     reg i2c_poll_period_reg_t {
         name = "I2C Poll Period Register";
@@ -672,7 +614,7 @@ addrmap tx_regs {
             reset = 8'h14;
             swmod;
         } period[7:0];
-    } I2C_POLL_PERIOD_REG @ 0x2B;
+    } I2C_POLL_PERIOD_REG @ 0x2D;
 
     reg i2c_sensor_err_reg_t {
         name = "I2C Sensor Error Register";
@@ -707,5 +649,5 @@ addrmap tx_regs {
         timeout_1->name = "TIMEOUT_MASK[1]";
         timeout_2->name = "TIMEOUT_MASK[2]";
         timeout_3->name = "TIMEOUT_MASK[3]";
-    } I2C_SENSOR_ERR_REG @ 0x2C;
+    } I2C_SENSOR_ERR_REG @ 0x2E;
 };
