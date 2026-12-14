@@ -4,6 +4,7 @@
 module tdl_bloom_filter (
     input  logic        clk,
     input  logic        rst_n,
+    input  logic        clear,
 
     input  logic        req_valid,
     output logic        req_ready,
@@ -17,7 +18,8 @@ module tdl_bloom_filter (
 
     input  logic        rotate_req,
     output logic        rotate_done,
-    output logic        busy
+    output logic        busy,
+    output logic        bf_init_done
 );
     // Каждый хэш делится на адрес 32-битного слова RAM и номер бита внутри него.
     localparam int HASH_WIDTH = 12;
@@ -45,7 +47,7 @@ module tdl_bloom_filter (
     logic seen_h0, seen_q;
     logic [WORD_WIDTH-1:0] updated_h0_word;
 
-    logic ram_read;
+    logic enabled, ram_read;
     logic [1:0] ram_write;
     logic [WORD_ADDR_WIDTH-1:0] ram_addr;
     logic [WORD_ADDR_WIDTH-1:0] req_word_h0;
@@ -54,10 +56,13 @@ module tdl_bloom_filter (
     logic [WORD_WIDTH-1:0] active_read_data, union_read_data;
     logic [WORD_WIDTH-1:0] mask_h0, mask_h1;
 
-    assign req_ready = rst_n && (state == ST_IDLE) && !rotate_req;
-    assign rsp_valid = rst_n && (state == ST_RESPONSE);
-    assign rsp_seen  = rsp_valid && seen_q;
-    assign busy      = (state != ST_IDLE);
+    assign enabled      = rst_n && !clear;
+    assign req_ready    = enabled && (state == ST_IDLE) && !rotate_req;
+    assign rsp_valid    = enabled && (state == ST_RESPONSE);
+    assign rsp_seen     = rsp_valid && seen_q;
+    assign busy         = (state != ST_IDLE);
+    // Только ST_INIT очищает оба банка. При ротации память остаётся инициализированной.
+    assign bf_init_done = rst_n && (state != ST_INIT);
 
     assign same_word        = (word_h0 == word_h1);
     assign mask_h0          = WORD_WIDTH'(1'b1) << bit_h0;
@@ -74,7 +79,7 @@ module tdl_bloom_filter (
         ram_addr       = '0;
         ram_write_data = '0;
 
-        if (rst_n) begin
+        if (enabled) begin
             case (state)
                 ST_INIT: begin
                     ram_write = 2'b11;
@@ -124,19 +129,26 @@ module tdl_bloom_filter (
         end
     end
 
+    // Первый адрес RAM записывается только на следующем фронте после снятия сброса.
+    task automatic restart_init();
+        state           <= ST_INIT;
+        active_bank     <= 1'b0;
+        clear_addr      <= '0;
+        word_h0         <= '0;
+        word_h1         <= '0;
+        bit_h0          <= '0;
+        bit_h1          <= '0;
+        seen_h0         <= 1'b0;
+        seen_q          <= 1'b0;
+        updated_h0_word <= '0;
+        rotate_done     <= 1'b0;
+    endtask
+
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            state           <= ST_INIT;
-            active_bank     <= 1'b0;
-            clear_addr      <= '0;
-            word_h0         <= '0;
-            word_h1         <= '0;
-            bit_h0          <= '0;
-            bit_h1          <= '0;
-            seen_h0         <= 1'b0;
-            seen_q          <= 1'b0;
-            updated_h0_word <= '0;
-            rotate_done     <= 1'b0;
+            restart_init();
+        end else if (clear) begin
+            restart_init();
         end else begin
             rotate_done <= 1'b0;
             case (state)
@@ -188,7 +200,7 @@ module tdl_bloom_filter (
 
 `ifndef SYNTHESIS
     always @(posedge clk) begin
-        if (rst_n) begin
+        if (enabled) begin
             assert (!commit || state == ST_WAIT_COMMIT)
                 else $error("tdl_bloom_filter commit without a pending response");
             assert (!rotate_req || state == ST_IDLE)

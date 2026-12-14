@@ -4,6 +4,7 @@
 module tdl_tx_sensor_axis (
     input  logic        clk,
     input  logic        rst_n,
+    input  logic        block_new,
 
     input  logic        sample_valid,
     output logic        sample_ready,
@@ -24,10 +25,16 @@ module tdl_tx_sensor_axis (
         if (!rst_n) begin
             m_axis_tdata  <= '0;
             m_axis_tvalid <= 1'b0;
-        end else if (sample_valid && sample_ready) begin
+        end 
+        else if (block_new) begin
+            // На фронте команды TX уже закрыл запись в FIFO. Отменяем ожидающее слово.
+            m_axis_tvalid <= 1'b0;
+        end 
+        else if (sample_valid && sample_ready) begin
             m_axis_tdata  <= {19'b0, sample_slot, sample_raw[15:5]};
             m_axis_tvalid <= 1'b1;
-        end else if (m_axis_tvalid && m_axis_tready) begin
+        end 
+        else if (m_axis_tvalid && m_axis_tready) begin
             m_axis_tvalid <= 1'b0;
         end
     end

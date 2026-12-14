@@ -5,7 +5,24 @@ package tx_regs_pkg;
 
     localparam TX_REGS_DATA_WIDTH = 8;
     localparam TX_REGS_MIN_ADDR_WIDTH = 6;
-    localparam TX_REGS_SIZE = 'h2d;
+    localparam TX_REGS_SIZE = 'h2f;
+
+    typedef struct {
+        logic hwclr;
+    } tx_regs__ctrl_reg_t__tx_en__in_t;
+
+    typedef struct {
+        tx_regs__ctrl_reg_t__tx_en__in_t tx_en;
+    } tx_regs__ctrl_reg_t__in_t;
+
+    typedef struct {
+        logic hwclr;
+        logic hwset;
+    } tx_regs__cmd_reg_t__soft_reset__in_t;
+
+    typedef struct {
+        tx_regs__cmd_reg_t__soft_reset__in_t soft_reset;
+    } tx_regs__cmd_reg_t__in_t;
 
     typedef struct {
         logic next;
@@ -20,19 +37,9 @@ package tx_regs_pkg;
     } tx_regs__status_reg_t__tx_busy__in_t;
 
     typedef struct {
-        logic next;
-    } tx_regs__status_reg_t__flush_busy__in_t;
-
-    typedef struct {
-        logic next;
-    } tx_regs__status_reg_t__reset_busy__in_t;
-
-    typedef struct {
         tx_regs__status_reg_t__in_fifo_empty__in_t in_fifo_empty;
         tx_regs__status_reg_t__in_fifo_full__in_t in_fifo_full;
         tx_regs__status_reg_t__tx_busy__in_t tx_busy;
-        tx_regs__status_reg_t__flush_busy__in_t flush_busy;
-        tx_regs__status_reg_t__reset_busy__in_t reset_busy;
     } tx_regs__status_reg_t__in_t;
 
     typedef struct {
@@ -75,6 +82,14 @@ package tx_regs_pkg;
     typedef struct {
         tx_regs__cnt_32_t__val__in_t val;
     } tx_regs__cnt_32_t__in_t;
+
+    typedef struct {
+        logic hwclr;
+    } tx_regs__i2c_ctrl_reg_t__poll_en__in_t;
+
+    typedef struct {
+        tx_regs__i2c_ctrl_reg_t__poll_en__in_t poll_en;
+    } tx_regs__i2c_ctrl_reg_t__in_t;
 
     typedef struct {
         logic next;
@@ -143,13 +158,17 @@ package tx_regs_pkg;
     } tx_regs__i2c_sensor_err_reg_t__in_t;
 
     typedef struct {
+        tx_regs__ctrl_reg_t__in_t CTRL_REG;
+        tx_regs__cmd_reg_t__in_t CMD_REG;
         tx_regs__status_reg_t__in_t STATUS_REG;
         tx_regs__int_status_reg_t__in_t INT_STATUS_REG;
         tx_regs__cnt_32_t__in_t CNT_TOTAL_WORDS;
         tx_regs__cnt_32_t__in_t CNT_KEY_FRAMES;
         tx_regs__cnt_32_t__in_t CNT_RAW_FRAMES;
         tx_regs__cnt_32_t__in_t CNT_SYNC_FRAMES;
+        tx_regs__cnt_32_t__in_t CNT_REFRESH_FRAMES;
         tx_regs__cnt_32_t__in_t CNT_BF_FILTERED;
+        tx_regs__i2c_ctrl_reg_t__in_t I2C_CTRL_REG;
         tx_regs__i2c_status_reg_t__in_t I2C_STATUS_REG;
         tx_regs__i2c_sensor_err_reg_t__in_t I2C_SENSOR_ERR_REG;
     } tx_regs__in_t;
@@ -164,17 +183,17 @@ package tx_regs_pkg;
 
     typedef struct {
         logic value;
-    } tx_regs__ctrl_reg_t__soft_reset__out_t;
+    } tx_regs__ctrl_reg_t__refresh_en__out_t;
 
     typedef struct {
-        logic [4:0] value;
-    } tx_regs__ctrl_reg_t__reserved__out_t;
+        logic [1:0] value;
+    } tx_regs__ctrl_reg_t__refresh_period__out_t;
 
     typedef struct {
         tx_regs__ctrl_reg_t__tx_en__out_t tx_en;
         tx_regs__ctrl_reg_t__bypass_en__out_t bypass_en;
-        tx_regs__ctrl_reg_t__soft_reset__out_t soft_reset;
-        tx_regs__ctrl_reg_t__reserved__out_t reserved;
+        tx_regs__ctrl_reg_t__refresh_en__out_t refresh_en;
+        tx_regs__ctrl_reg_t__refresh_period__out_t refresh_period;
     } tx_regs__ctrl_reg_t__out_t;
 
     typedef struct {
@@ -190,14 +209,14 @@ package tx_regs_pkg;
     } tx_regs__mode_reg_t__aging_disable__out_t;
 
     typedef struct {
-        logic [3:0] value;
-    } tx_regs__mode_reg_t__reserved__out_t;
+        logic value;
+    } tx_regs__mode_reg_t__bf_en__out_t;
 
     typedef struct {
         tx_regs__mode_reg_t__algo_sel__out_t algo_sel;
         tx_regs__mode_reg_t__cu_disable__out_t cu_disable;
         tx_regs__mode_reg_t__aging_disable__out_t aging_disable;
-        tx_regs__mode_reg_t__reserved__out_t reserved;
+        tx_regs__mode_reg_t__bf_en__out_t bf_en;
     } tx_regs__mode_reg_t__out_t;
 
     typedef struct {
@@ -217,29 +236,6 @@ package tx_regs_pkg;
     } tx_regs__aging_period_hi_t__out_t;
 
     typedef struct {
-        logic value;
-    } tx_regs__bf_ctrl_reg_t__bf_en__out_t;
-
-    typedef struct {
-        logic value;
-    } tx_regs__bf_ctrl_reg_t__force_rotate__out_t;
-
-    typedef struct {
-        logic value;
-    } tx_regs__bf_ctrl_reg_t__bf_reset__out_t;
-
-    typedef struct {
-        logic [4:0] value;
-    } tx_regs__bf_ctrl_reg_t__reserved__out_t;
-
-    typedef struct {
-        tx_regs__bf_ctrl_reg_t__bf_en__out_t bf_en;
-        tx_regs__bf_ctrl_reg_t__force_rotate__out_t force_rotate;
-        tx_regs__bf_ctrl_reg_t__bf_reset__out_t bf_reset;
-        tx_regs__bf_ctrl_reg_t__reserved__out_t reserved;
-    } tx_regs__bf_ctrl_reg_t__out_t;
-
-    typedef struct {
         logic [7:0] value;
     } tx_regs__slru_cfg_reg_t__slru_thresh__out_t;
 
@@ -249,20 +245,20 @@ package tx_regs_pkg;
 
     typedef struct {
         logic value;
-    } tx_regs__cmd_reg_t__flush_dict_cmd__out_t;
+    } tx_regs__cmd_reg_t__soft_reset__out_t;
 
     typedef struct {
         logic value;
     } tx_regs__cmd_reg_t__clr_counters_cmd__out_t;
 
     typedef struct {
-        logic [5:0] value;
-    } tx_regs__cmd_reg_t__reserved__out_t;
+        logic value;
+    } tx_regs__cmd_reg_t__force_reset__out_t;
 
     typedef struct {
-        tx_regs__cmd_reg_t__flush_dict_cmd__out_t flush_dict_cmd;
+        tx_regs__cmd_reg_t__soft_reset__out_t soft_reset;
         tx_regs__cmd_reg_t__clr_counters_cmd__out_t clr_counters_cmd;
-        tx_regs__cmd_reg_t__reserved__out_t reserved;
+        tx_regs__cmd_reg_t__force_reset__out_t force_reset;
     } tx_regs__cmd_reg_t__out_t;
 
     typedef struct {
@@ -330,29 +326,6 @@ package tx_regs_pkg;
         tx_regs__int_status_reg_t__i2c_timeout__out_t i2c_timeout;
         tx_regs__int_status_reg_t__i2c_bus_err__out_t i2c_bus_err;
     } tx_regs__int_status_reg_t__out_t;
-
-    typedef struct {
-        logic value;
-    } tx_regs__crc_cfg_reg_t__crc_en__out_t;
-
-    typedef struct {
-        logic [1:0] value;
-    } tx_regs__crc_cfg_reg_t__crc_mode__out_t;
-
-    typedef struct {
-        logic [2:0] value;
-    } tx_regs__crc_cfg_reg_t__block_size__out_t;
-
-    typedef struct {
-        logic [1:0] value;
-    } tx_regs__crc_cfg_reg_t__reserved__out_t;
-
-    typedef struct {
-        tx_regs__crc_cfg_reg_t__crc_en__out_t crc_en;
-        tx_regs__crc_cfg_reg_t__crc_mode__out_t crc_mode;
-        tx_regs__crc_cfg_reg_t__block_size__out_t block_size;
-        tx_regs__crc_cfg_reg_t__reserved__out_t reserved;
-    } tx_regs__crc_cfg_reg_t__out_t;
 
     typedef struct {
         logic [7:0] value;
@@ -495,12 +468,10 @@ package tx_regs_pkg;
         tx_regs__mode_reg_t__out_t MODE_REG;
         tx_regs__aging_period_lo_t__out_t AGING_PERIOD_LO;
         tx_regs__aging_period_hi_t__out_t AGING_PERIOD_HI;
-        tx_regs__bf_ctrl_reg_t__out_t BF_CTRL_REG;
         tx_regs__slru_cfg_reg_t__out_t SLRU_CFG_REG;
         tx_regs__cmd_reg_t__out_t CMD_REG;
         tx_regs__int_enable_reg_t__out_t INT_ENABLE_REG;
         tx_regs__int_status_reg_t__out_t INT_STATUS_REG;
-        tx_regs__crc_cfg_reg_t__out_t CRC_CFG_REG;
         tx_regs__sdr_clk_div_lo_t__out_t SDR_CLK_DIV_LO;
         tx_regs__sdr_clk_div_hi_t__out_t SDR_CLK_DIV_HI;
         tx_regs__i2c_ctrl_reg_t__out_t I2C_CTRL_REG;

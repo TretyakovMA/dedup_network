@@ -4,6 +4,7 @@
 module tdl_cms (
     input  logic       clk,
     input  logic       rst_n,
+    input  logic       clear,
 
     input  logic       req_valid,
     output logic       req_ready,
@@ -18,7 +19,8 @@ module tdl_cms (
 
     input  logic       aging_req,
     output logic       aging_done,
-    output logic       busy
+    output logic       busy,
+    output logic       cms_init_done
 );
     typedef enum logic [2:0] {
         ST_INIT,
@@ -37,7 +39,7 @@ module tdl_cms (
     logic [3:0] old_min;
     logic [7:0] sweep_addr;
 
-    logic ram_read, ram_write;
+    logic enabled, ram_read, ram_write;
     logic [7:0] ram_addr [0:1];
     logic [3:0] ram_write_data [0:1];
     logic [3:0] ram_read_data [0:1];
@@ -46,10 +48,12 @@ module tdl_cms (
         return (&count) ? count : count + 1'b1;
     endfunction
 
-    assign req_ready = rst_n && (state == ST_IDLE) && !aging_req;
-    assign rsp_valid = rst_n && (state == ST_RESPONSE);
-    assign rsp_est   = rsp_valid ? ((pending_c0 < pending_c1) ? pending_c0 : pending_c1) : '0;
-    assign busy      = rst_n && (state != ST_IDLE);
+    assign enabled       = rst_n && !clear;
+    assign req_ready     = enabled && (state == ST_IDLE) && !aging_req;
+    assign rsp_valid     = enabled && (state == ST_RESPONSE);
+    assign rsp_est       = rsp_valid ? ((pending_c0 < pending_c1) ? pending_c0 : pending_c1) : '0;
+    assign busy          = rst_n && (state != ST_IDLE);
+    assign cms_init_done = rst_n && (state != ST_INIT);
 
     // Conservative Update выбирает ячейки по минимуму до записи новых значений.
     assign old_min = (ram_read_data[0] < ram_read_data[1]) ? ram_read_data[0] : ram_read_data[1];
@@ -62,7 +66,7 @@ module tdl_cms (
         ram_write_data[0] = '0;
         ram_write_data[1] = '0;
 
-        if (rst_n) begin
+        if (enabled) begin
             case (state)
                 ST_INIT: ram_write = 1'b1;
                 ST_IDLE: begin
@@ -105,16 +109,23 @@ module tdl_cms (
         end
     end
 
+    // Сброс отменяет подготовленную запись. Оба банка очищаются через порт RAM в ST_INIT.
+    task automatic restart_init();
+        state        <= ST_INIT;
+        h0_q         <= '0;
+        h1_q         <= '0;
+        cu_disable_q <= 1'b0;
+        pending_c0   <= '0;
+        pending_c1   <= '0;
+        sweep_addr   <= '0;
+        aging_done   <= 1'b0;
+    endtask
+
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            state        <= ST_INIT;
-            h0_q         <= '0;
-            h1_q         <= '0;
-            cu_disable_q <= 1'b0;
-            pending_c0   <= '0;
-            pending_c1   <= '0;
-            sweep_addr   <= '0;
-            aging_done   <= 1'b0;
+            restart_init();
+        end else if (clear) begin
+            restart_init();
         end else begin
             aging_done <= 1'b0;
             case (state)
@@ -179,7 +190,7 @@ module tdl_cms (
 
 `ifndef SYNTHESIS
     always @(posedge clk) begin
-        if (rst_n) begin
+        if (enabled) begin
             assert (!commit || state == ST_WAIT_COMMIT)
                 else $error("tdl_cms commit without a pending response");
             assert (!aging_req || state == ST_IDLE || ((state == ST_WAIT_COMMIT) && commit))

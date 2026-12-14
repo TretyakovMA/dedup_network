@@ -1,12 +1,22 @@
 `ifndef TDL_TX_PKG
 `define TDL_TX_PKG
-// Общие типы кадров и политик, формат снимка конфигурации и выдержка TinyLFU.
+// Общие константы формата TX, типы кадров и политик, снимок конфигурации.
 package tdl_tx_pkg;
-    // Двухбитные типы дескрипторов. Байты заголовков выбирает сериализатор.
-    typedef enum logic [1:0] {
-        FRAME_RAW  = 2'b00,
-        FRAME_KEY  = 2'b01,
-        FRAME_SYNC = 2'b10
+    // Ширина ключа в дескрипторе и кадре не зависит от размера словаря.
+    localparam int SAMPLE_WIDTH = 13;
+    localparam int KEY_WIDTH    = 8;
+
+    // Полная длина кадра в битах с учётом CRC.
+    localparam int FRAME_SHORT_W = 16; // KEY
+    localparam int FRAME_LONG_W  = 32; // RAW, SYNC, REFRESH_SYNC
+
+    // В длинных кадрах код занимает [31:29]. В KEY передаются только [2:1],
+    // за ними сразу следует старший бит ключа.
+    typedef enum logic [2:0] {
+        FRAME_REFRESH_SYNC = 3'b000,
+        FRAME_SYNC         = 3'b001,
+        FRAME_RAW          = 3'b010,
+        FRAME_KEY          = 3'b110
     } frame_t;
 
     // Коды алгоритмов совпадают с MODE_REG.ALGO_SEL.

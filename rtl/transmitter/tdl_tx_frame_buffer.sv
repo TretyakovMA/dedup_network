@@ -1,41 +1,41 @@
 `ifndef TDL_TX_FRAME_BUFFER
 `define TDL_TX_FRAME_BUFFER
 // Одноэлементный буфер дескрипторов между контроллером и сериализатором.
-module tdl_tx_frame_buffer #(
-    parameter int DATA_WIDTH = 32,
-    parameter int DICT_SIZE  = 256,
-    // Ширина индекса словаря; внешний ключ дескриптора всегда 8-битный.
-    localparam int KEY_WIDTH = $clog2(DICT_SIZE)
+module tdl_tx_frame_buffer
+    import tdl_tx_pkg::*;
+#(
+    parameter int SAMPLE_WIDTH = 13,
+    parameter int DICT_SIZE    = 256,
+    parameter int KEY_WIDTH    = 8
 ) (
-    input  logic                  clk,
-    input  logic                  rst_n,
+    input  logic                    clk,
+    input  logic                    rst_n,
+    input  logic                    cancel_tx,
+    input  logic                    clear,
 
-    input  logic                  s_desc_valid,
-    output logic                  s_desc_ready,
-    input  logic [1:0]            s_desc_type,
-    input  logic [7:0]            s_desc_key,
-    input  logic [DATA_WIDTH-1:0] s_desc_data,
+    input  logic                    s_desc_valid,
+    output logic                    s_desc_ready,
+    input  frame_t                  s_desc_type,
+    input  logic [KEY_WIDTH-1:0]    s_desc_key,
+    input  logic [SAMPLE_WIDTH-1:0] s_desc_data,
 
-    output logic                  m_desc_valid,
-    input  logic                  m_desc_ready,
-    output logic [1:0]            m_desc_type,
-    output logic [7:0]            m_desc_key,
-    output logic [DATA_WIDTH-1:0] m_desc_data
+    output logic                    m_desc_valid,
+    input  logic                    m_desc_ready,
+    output frame_t                  m_desc_type,
+    output logic [KEY_WIDTH-1:0]    m_desc_key,
+    output logic [SAMPLE_WIDTH-1:0] m_desc_data
 );
 
-    import tdl_tx_pkg::*;
+    logic                    full_q;
+    frame_t                  type_q;
+    logic [KEY_WIDTH-1:0]    key_q;
+    logic [SAMPLE_WIDTH-1:0] data_q;
+    logic                    push, pop;
 
-    // full_q отмечает занятость буфера; payload хранится до следующего push.
-    logic                  full_q;
-    logic [1:0]            type_q;
-    logic [7:0]            key_q;
-    logic [DATA_WIDTH-1:0] data_q;
-    logic                  push;
-    logic                  pop;
-
-    // Пустой буфер принимает данные; полный может принять замену при выдаче.
-    assign m_desc_valid = rst_n && full_q;
-    assign s_desc_ready = rst_n && (!full_q || m_desc_ready);
+    // FORCE запрещает commit даже в пустом буфере. На выходе готовность
+    // снимает сериализатор через send_en, дескриптор остаётся до clear.
+    assign m_desc_valid = rst_n && !clear && full_q;
+    assign s_desc_ready = rst_n && !cancel_tx && !clear && (!full_q || m_desc_ready);
 
     // Передача каждого дескриптора происходит только при valid и ready.
     assign push = s_desc_valid && s_desc_ready;
@@ -45,36 +45,34 @@ module tdl_tx_frame_buffer #(
     assign m_desc_key  = key_q;
     assign m_desc_data = data_q;
 
+    task automatic empty_buffer();
+        full_q <= 1'b0;
+        type_q <= FRAME_RAW;
+        key_q  <= '0;
+        data_q <= '0;
+    endtask
+
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            // Сброс отменяет ожидающий дескриптор и задаёт безопасный payload.
+            empty_buffer();
+        end else if (clear) begin
+            empty_buffer();
+        end else if (push) begin
+            // При одновременной выдаче старого дескриптора сразу сохраняем новый.
+            full_q <= 1'b1;
+            type_q <= s_desc_type;
+            key_q  <= s_desc_key;
+            data_q <= s_desc_data;
+        end else if (pop) begin
             full_q <= 1'b0;
-            type_q <= FRAME_RAW;
-            key_q  <= '0;
-            data_q <= '0;
-        end
-        else begin
-            // При push сохраняем новый дескриптор, даже если одновременно
-            // выдаётся старый: получатель видит старое значение до фронта.
-            if (push) begin
-                type_q <= s_desc_type;
-                key_q  <= s_desc_key;
-                data_q <= s_desc_data;
-            end
-
-            // Приоритет push сохраняет занятость при одновременных push/pop.
-            if (push)
-                full_q <= 1'b1;
-            else if (pop)
-                full_q <= 1'b0;
         end
     end
 
 `ifndef SYNTHESIS
     // Проверки параметров при запуске моделирования.
     initial begin
-        assert (DATA_WIDTH == 32)
-            else $error("tdl_tx_frame_buffer requires DATA_WIDTH == 32");
+        assert (SAMPLE_WIDTH == 13 && KEY_WIDTH == 8)
+            else $error("tdl_tx_frame_buffer requires SAMPLE_WIDTH == 13 and KEY_WIDTH == 8");
         assert ((DICT_SIZE >= 2) && (DICT_SIZE <= 256))
             else $error("tdl_tx_frame_buffer requires 2 <= DICT_SIZE <= 256");
     end

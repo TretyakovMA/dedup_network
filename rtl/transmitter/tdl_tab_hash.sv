@@ -4,6 +4,7 @@
 module tdl_tab_hash (
     input  logic        clk,
     input  logic        rst_n,
+    input  logic        clear,
     input  logic        in_valid,
     output logic        in_ready,
     input  logic [31:0] data_in,
@@ -16,13 +17,16 @@ module tdl_tab_hash (
 );
     import tdl_tab_hash_pkg::*;
 
+    logic active, valid_q;
     logic [11:0] h_bf1_comb;
     logic [11:0] h_bf2_comb;
     logic [7:0]  h_cms1_comb;
     logic [7:0]  h_cms2_comb;
 
     // Регистр результата может принять новое слово на фронте выдачи предыдущих хэшей.
-    assign in_ready = rst_n && (!out_valid || out_ready);
+    assign active    = rst_n && !clear;
+    assign in_ready  = active && (!valid_q || out_ready);
+    assign out_valid = active && valid_q;
 
     // Каждый из четырёх хэшей объединяет XOR-ом выборки из собственных таблиц по байтам слова.
     assign h_bf1_comb =
@@ -49,16 +53,16 @@ module tdl_tab_hash (
         CMS2_B2[data_in[23:16]] ^
         CMS2_B3[data_in[31:24]];
 
-    // При остановке потребителя все четыре хэша и out_valid сохраняются вместе.
+    // Сброс сразу блокирует обмен и на фронте отменяет даже удерживаемый результат.
     always_ff @(posedge clk) begin
-        if (!rst_n) begin
-            out_valid <= 1'b0;
-            h_bf1     <= '0;
-            h_bf2     <= '0;
-            h_cms1    <= '0;
-            h_cms2    <= '0;
+        if (!active) begin
+            valid_q <= 1'b0;
+            h_bf1   <= '0;
+            h_bf2   <= '0;
+            h_cms1  <= '0;
+            h_cms2  <= '0;
         end else if (in_ready) begin
-            out_valid <= in_valid;
+            valid_q <= in_valid;
             if (in_valid) begin
                 h_bf1  <= h_bf1_comb;
                 h_bf2  <= h_bf2_comb;

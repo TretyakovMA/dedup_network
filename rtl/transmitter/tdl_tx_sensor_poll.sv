@@ -7,6 +7,7 @@ module tdl_tx_sensor_poll #(
 ) (
     input  logic              clk,
     input  logic              rst_n,
+    input  logic              block_new,
     input  logic              i2c_en,
     input  logic              poll_en,
     input  logic [3:0]        sensor_en,
@@ -29,6 +30,7 @@ module tdl_tx_sensor_poll #(
     output logic [1:0]        sample_slot,
     output logic [15:0]       sample_raw,
     input  logic              fifo_ready,
+    input  logic              fifo_full,
 
     output logic              poll_busy,
     output logic              poll_paused,
@@ -50,25 +52,24 @@ module tdl_tx_sensor_poll #(
 
     logic [3:0] slot_due;
     logic [1:0] next_slot, selected_slot, active_slot;
-    logic slot_selected, poll_pending, request_accept, result_accept, result_error;
+    logic slot_selected, period_ready, poll_due;
+    logic request_accept, result_accept, result_error;
 
-    // Load the new CSR value one clock after the write strobe. The shift and
-    // add consume one bit per clock, starting with the most significant bit.
+    // Новое значение CSR доступно на следующем фронте после строба записи.
+    // За такт обрабатываем один бит периода, начиная со старшего.
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             poll_period_load      <= 1'b1;
             poll_period_bits      <= '0;
             poll_period_bits_left <= '0;
             poll_cycles           <= '0;
-        end 
-        else begin
+        end else begin
             poll_period_load <= poll_period_write;
             if (poll_period_load) begin
                 poll_period_bits      <= poll_period;
                 poll_period_bits_left <= (poll_period == 0) ? 4'd0 : 4'd8;
                 poll_cycles           <= '0;
-            end 
-            else if (poll_period_bits_left != 0) begin
+            end else if (poll_period_bits_left != 0) begin
                 poll_cycles <= (poll_cycles << 1) +
                                (poll_period_bits[7] ? poll_count_t'(POLL_UNIT_CYCLES) : '0);
                 poll_period_bits      <= {poll_period_bits[6:0], 1'b0};
@@ -95,25 +96,28 @@ module tdl_tx_sensor_poll #(
         end
     end
 
-    assign poll_pending = rst_n && i2c_en && poll_en && !poll_busy && (startup_left == 0) && slot_selected;
+    assign period_ready = !poll_period_write && !poll_period_load && (poll_period_bits_left == 0);
+    assign poll_due = i2c_en && poll_en && !poll_busy && (startup_left == 0) &&
+                      period_ready && slot_selected;
     // Reader формирует req_ready независимо от req_valid. Запрос и START
     // принимаются на одном фронте при готовности всего тракта.
-    assign req_valid = poll_pending && req_ready && sample_ready && fifo_ready &&
-                       !poll_period_write && !poll_period_load && (poll_period_bits_left == 0);
+    assign req_valid = rst_n && !block_new && poll_due && req_ready && sample_ready && fifo_ready;
     assign req_addr  = sensor_addr[selected_slot];
     assign request_accept = req_valid && req_ready;
 
+    // При программном сбросе завершаем начатое чтение и сохраняем только ошибки.
     assign result_error  = result_nack || result_timeout || result_bus_err;
-    assign result_ready  = rst_n && poll_busy && (result_error || sample_ready);
+    assign result_ready  = rst_n && poll_busy && (block_new || result_error || sample_ready);
     assign result_accept = result_valid && result_ready;
-    assign sample_valid  = rst_n && poll_busy && result_valid && !result_error;
+    assign sample_valid  = rst_n && poll_busy && result_valid && !block_new && !result_error;
     assign sample_slot   = active_slot;
     assign sample_raw    = result_data;
 
     assign nack_event    = (result_accept && result_nack)    ? (4'b0001 << active_slot) : '0;
     assign timeout_event = (result_accept && result_timeout) ? (4'b0001 << active_slot) : '0;
-    assign poll_paused   = rst_n && !fifo_ready && (!sample_ready || poll_pending);
+    assign poll_paused   = rst_n && !block_new && fifo_full && (!sample_ready || poll_due);
 
+    // block_new сохраняет позицию обхода и не останавливает отсчёт интервалов.
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             startup_left <= STARTUP_WIDTH'(STARTUP_CYCLES);
@@ -142,5 +146,13 @@ module tdl_tx_sensor_poll #(
         end
     end
 
+`ifndef SYNTHESIS
+    initial begin
+        assert (STARTUP_CYCLES > 0)
+            else $error("tdl_tx_sensor_poll requires STARTUP_CYCLES > 0");
+        assert (POLL_UNIT_CYCLES > 0)
+            else $error("tdl_tx_sensor_poll requires POLL_UNIT_CYCLES > 0");
+    end
+`endif
 endmodule
 `endif

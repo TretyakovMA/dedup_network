@@ -1,7 +1,13 @@
 `ifndef TDL_I2C_MASTER
 `define TDL_I2C_MASTER
 
-module tdl_i2c_master (
+module tdl_i2c_master #(
+    // Значения по умолчанию для 50 МГц. В TX вычисляются из SYS_CLK_HZ.
+    parameter int unsigned MIN_DIV      = 64,
+    parameter int unsigned STANDARD_DIV = 249,
+    parameter int unsigned FAST_BUF     = 65,
+    parameter int unsigned STANDARD_BUF = 235
+) (
     input  logic        clk,
     input  logic        rst_n,
     input  logic        enable,
@@ -33,13 +39,10 @@ module tdl_i2c_master (
 
     localparam i2c_cmd_op_t OP_CLEAR = 3'd5;
 
-    // Интервалы в тактах штатного clk=50 МГц. tBUF равен 4,7 мкс
-    // в Standard-mode и 1,3 мкс в Fast-mode.
-    localparam logic [15:0] MIN_DIV       = 16'd64;
-    localparam logic [15:0] STANDARD_DIV  = 16'd249;
-    localparam logic [16:0] STANDARD_HALF = {1'b0, STANDARD_DIV} + 17'd1;
-    localparam logic [7:0]  STANDARD_BUF  = 8'd235;
-    localparam logic [7:0]  FAST_BUF      = 8'd65;
+    localparam logic [16:0] MIN_HALF      = 17'(MIN_DIV) + 17'd1;
+    localparam logic [16:0] STANDARD_HALF = 17'(STANDARD_DIV) + 17'd1;
+    localparam int BUF_WIDTH = STANDARD_BUF == 0 ? 1 : $clog2(64'd1 + STANDARD_BUF);
+    typedef logic [BUF_WIDTH-1:0] buf_count_t;
 
     typedef enum logic [3:0] {
         ST_IDLE, ST_START_HOLD, ST_BETWEEN, ST_LOW_SETUP, ST_LOW_HOLD,
@@ -47,14 +50,14 @@ module tdl_i2c_master (
     } state_t;
 
     state_t state;
-    (* ASYNC_REG = "TRUE" *) logic [1:0] scl_sync, sda_sync;
+    logic [1:0] scl_sync, sda_sync;
     logic scl_high, sda_high, lines_high;
 
     logic [16:0] configured_half, active_half, phase_count;
     logic [7:0] configured_timeout_periods, active_timeout_periods;
     logic [16:0] wait_tick_count, wait_last_tick;
     logic [7:0] wait_period_count;
-    logic [7:0]  free_limit, free_count;
+    buf_count_t free_limit, free_count;
     logic phase_timed, phase_done, pin_waiting, pin_timeout, scl_timeout;
     logic idle_waiting, wait_period_done, wait_timeout;
     logic fault_seen, previous_standard_mode;
@@ -68,10 +71,11 @@ module tdl_i2c_master (
     assign sda_high   = sda_sync[1];
     assign lines_high = scl_high && sda_high;
 
-    assign configured_half = {1'b0, (clk_div < MIN_DIV ? MIN_DIV : clk_div)} + 17'd1;
+    assign configured_half = clk_div < 16'(MIN_DIV) ? MIN_HALF : {1'b0, clk_div} + 17'd1;
     assign configured_timeout_periods = (timeout_scl == 0) ? 8'd1 : timeout_scl;
     // Между обменами с разными скоростями выдерживаем больший tBUF.
-    assign free_limit = (clk_div >= STANDARD_DIV || previous_standard_mode) ? STANDARD_BUF : FAST_BUF;
+    assign free_limit = (configured_half >= STANDARD_HALF || previous_standard_mode)
+                      ? buf_count_t'(STANDARD_BUF) : buf_count_t'(FAST_BUF);
     assign bus_free = rst_n && (state == ST_IDLE) && lines_high && (free_count >= free_limit);
 
     assign cmd_ready = rst_n && !rsp_valid &&
@@ -93,7 +97,7 @@ module tdl_i2c_master (
     end
 
     assign idle_waiting = (state == ST_IDLE) && enable && !lines_high && !fault_seen;
-    // The full period can be 131072 clocks. Its final tick index fits in 17 bits.
+    // Полный период занимает до 18 бит, индекс последнего такта помещается в 17.
     assign wait_last_tick = 17'({active_half, 1'b0} - 18'd1);
     assign wait_period_done = (wait_tick_count == wait_last_tick);
     assign wait_timeout = wait_period_done && (wait_period_count == active_timeout_periods - 8'd1);
@@ -115,15 +119,15 @@ module tdl_i2c_master (
             free_count <= '0;
         else if (state != ST_IDLE || !lines_high)
             free_count <= '0;
-        else if (free_count < STANDARD_BUF)
-            free_count <= free_count + 8'd1;
+        else if (free_count < buf_count_t'(STANDARD_BUF))
+            free_count <= free_count + 1'b1;
     end
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             state          <= ST_IDLE;
             active_op      <= CMD_START;
-            active_half    <= 17'd65;
+            active_half    <= MIN_HALF;
             active_timeout_periods <= 8'd1;
             phase_count    <= '0;
             wait_tick_count   <= '0;
@@ -142,7 +146,8 @@ module tdl_i2c_master (
             busy           <= 1'b0;
             bus_recovery   <= 1'b0;
             bus_err_event  <= 1'b0;
-        end else begin
+        end 
+        else begin
             if (rsp_valid && rsp_ready)
                 rsp_valid <= 1'b0;
 
@@ -158,10 +163,12 @@ module tdl_i2c_master (
             if (!(pin_waiting || idle_waiting) || wait_timeout) begin
                 wait_tick_count   <= '0;
                 wait_period_count <= '0;
-            end else if (wait_period_done) begin
+            end 
+            else if (wait_period_done) begin
                 wait_tick_count   <= '0;
                 wait_period_count <= wait_period_count + 8'd1;
-            end else begin
+            end 
+            else begin
                 wait_tick_count <= wait_tick_count + 17'd1;
             end
 
@@ -183,7 +190,8 @@ module tdl_i2c_master (
                         state         <= ST_CLEAR_CHECK;
                     end
                 end
-            end else begin
+            end 
+            else begin
                 case (state)
                     ST_IDLE: begin
                         if (cmd_valid && cmd_ready) begin
@@ -194,7 +202,8 @@ module tdl_i2c_master (
                             busy           <= 1'b1;
                             sda_drive_low  <= 1'b1;
                             state          <= ST_START_HOLD;
-                        end else if (idle_waiting) begin
+                        end 
+                        else if (idle_waiting) begin
                             if (wait_timeout) begin
                                 fault_seen     <= 1'b1;
                                 bus_err_event  <= 1'b1;
@@ -202,8 +211,9 @@ module tdl_i2c_master (
                                 previous_standard_mode <= active_half >= STANDARD_HALF;
                                 clear_index    <= '0;
                                 state          <= ST_CLEAR_CHECK;
-                            end else if (wait_tick_count == 0 && wait_period_count == 0) begin
-                                // Freeze the settings at the beginning of a continuous idle wait.
+                            end 
+                            else if (wait_tick_count == 0 && wait_period_count == 0) begin
+                                // Фиксируем настройки в начале непрерывного ожидания в простое.
                                 active_half            <= configured_half;
                                 active_timeout_periods <= configured_timeout_periods;
                             end
@@ -249,9 +259,11 @@ module tdl_i2c_master (
                                 // Датчик мог отпустить SDA на спаде предыдущего импульса.
                                 active_op <= CMD_STOP;
                                 state     <= ST_LOW_SETUP;
-                            end else if (active_op == CMD_RESTART && !sda_high) begin
+                            end 
+                            else if (active_op == CMD_RESTART && !sda_high) begin
                                 state <= ST_RESTART_SETUP;
-                            end else begin
+                            end 
+                            else begin
                                 scl_drive_low <= 1'b0;
                                 state         <= ST_WAIT_SCL;
                             end
@@ -287,7 +299,8 @@ module tdl_i2c_master (
                                         if (sda_high)
                                             active_op <= CMD_STOP;
                                         state <= ST_LOW_SETUP;
-                                    end else begin
+                                    end 
+                                    else begin
                                         bus_recovery <= 1'b0;
                                         state        <= ST_IDLE;
                                     end
@@ -299,7 +312,8 @@ module tdl_i2c_master (
                                         rsp_status <= (active_op == CMD_WRITE && sda_high) ? RSP_NACK : RSP_OK;
                                         rsp_rdata  <= active_op == CMD_READ ? shift_data : 8'd0;
                                         state      <= ST_BETWEEN;
-                                    end else begin
+                                    end 
+                                    else begin
                                         shift_data <= {shift_data[6:0], (active_op == CMD_READ) && sda_high};
                                         bit_index  <= bit_index + 4'd1;
                                         state      <= ST_LOW_SETUP;
@@ -313,7 +327,8 @@ module tdl_i2c_master (
                         if (lines_high) begin
                             if (active_op == CMD_RESTART) begin
                                 state <= ST_HIGH_HOLD;
-                            end else begin
+                            end 
+                            else begin
                                 busy         <= 1'b0;
                                 bus_recovery <= 1'b0;
                                 state        <= ST_IDLE;
@@ -331,7 +346,8 @@ module tdl_i2c_master (
                             if (sda_high) begin
                                 bus_recovery <= 1'b0;
                                 state        <= ST_IDLE;
-                            end else begin
+                            end 
+                            else begin
                                 active_op     <= OP_CLEAR;
                                 scl_drive_low <= 1'b1;
                                 state         <= ST_LOW_SETUP;
@@ -345,5 +361,13 @@ module tdl_i2c_master (
         end
     end
 
+`ifndef SYNTHESIS
+    initial begin
+        assert (MIN_DIV <= STANDARD_DIV && STANDARD_DIV <= 65535)
+            else $error("tdl_i2c_master requires MIN_DIV <= STANDARD_DIV <= 65535");
+        assert (FAST_BUF >= 1 && FAST_BUF <= STANDARD_BUF)
+            else $error("tdl_i2c_master requires 1 <= FAST_BUF <= STANDARD_BUF");
+    end
+`endif
 endmodule
 `endif
