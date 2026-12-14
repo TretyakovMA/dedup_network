@@ -1,0 +1,2 @@
+$(RTL_PATH)/receiver/tdl_rx_fifo.sv
+$(TB_TOP_PATH)/tdl_rx_fifo_tb_top.sv

@@ -5,53 +5,39 @@ module tdl_rx_axis_arbiter_test #(
 ) (
     output logic done
 );
-
-    typedef logic [31:0] word_t;
+    localparam int FIFO_DEPTH = 8;
+    typedef logic [12:0] sample_t;
     typedef logic [NUM_CHANNELS-1:0] channel_mask_t;
     localparam channel_mask_t FIRST_CHANNEL = channel_mask_t'(1);
     localparam channel_mask_t LAST_CHANNEL  = FIRST_CHANNEL << (NUM_CHANNELS - 1);
 
     logic clk = 1'b0;
-    logic rst_n = 1'b0;
-    channel_mask_t channel_en = '0;
-    channel_mask_t fifo_valid;
+    logic rst_n = 1'b1;
+    channel_mask_t fifo_valid = '0;
     channel_mask_t fifo_pop;
-    channel_mask_t fifo_push = '0;
-    channel_mask_t fifo_full;
-    logic [NUM_CHANNELS-1:0][31:0] fifo_write_data = '0;
-    logic [NUM_CHANNELS-1:0][31:0] fifo_data;
+    logic [NUM_CHANNELS-1:0][12:0] fifo_data = '0;
     logic [NUM_CHANNELS-1:0][7:0] channel_tid = '0;
 
-    word_t tdata;
+    logic [31:0] tdata;
     logic [7:0] tid;
     logic tvalid;
     logic tready = 1'b0;
     logic tlast;
+
+    // Модель FIFO следует ожидаемым извлечениям, независимо от fifo_pop DUT.
+    sample_t queue_data [NUM_CHANNELS][FIFO_DEPTH];
+    int fifo_level [NUM_CHANNELS];
+    int next_priority;
+    int out_channel;
     int transfers;
+    logic [31:0] expected_data;
+    logic [7:0] expected_tid;
 
     always #10 clk = ~clk;
-
-    for (genvar i = 0; i < NUM_CHANNELS; i++) begin : gen_fifo
-        logic empty;
-
-        fifo #(.WIDTH(32), .DEPTH(8)) source (
-            .clk    (clk),
-            .rst_n  (rst_n),
-            .w_en   (fifo_push[i]),
-            .w_data (fifo_write_data[i]),
-            .r_en   (fifo_pop[i]),
-            .r_data (fifo_data[i]),
-            .full   (fifo_full[i]),
-            .empty  (empty)
-        );
-
-        assign fifo_valid[i] = !empty;
-    end
 
     tdl_rx_axis_arbiter #(.NUM_CHANNELS(NUM_CHANNELS)) dut (
         .clk               (clk),
         .rst_n             (rst_n),
-        .channel_en        (channel_en),
         .fifo_valid        (fifo_valid),
         .fifo_data         (fifo_data),
         .channel_tid       (channel_tid),
@@ -63,153 +49,180 @@ module tdl_rx_axis_arbiter_test #(
         .m_axis_out_tlast  (tlast)
     );
 
-    // Проверяем выбор и сигналы AXI на каждом фронте, включая такты без рукопожатия.
-    always @(posedge clk) begin : scoreboard
-        int next_priority;
-        int held_channel;
-        word_t expected_data;
-        logic [7:0] expected_tid;
-        int selected;
-        int index;
-        bit expected_valid;
-        channel_mask_t expected_pop;
-
-        if (!rst_n) begin
-            next_priority = 0;
-            held_channel  = -1;
-            transfers     = 0;
-            if ({tvalid, tlast, fifo_pop} !== '0)
-                $fatal(1, "NUM_CHANNELS=%0d: active AXI output during reset", NUM_CHANNELS);
-        end
-        else begin
-            if (|(fifo_push & fifo_full))
-                $fatal(1, "NUM_CHANNELS=%0d: testbench attempted a write to a full FIFO", NUM_CHANNELS);
-
-            selected = held_channel;
-            if (held_channel == -1) begin
-                for (int offset = 0; offset < NUM_CHANNELS; offset++) begin
-                    index = (next_priority + offset) % NUM_CHANNELS;
-                    if (fifo_valid[index] && channel_en[index]) begin
-                        selected      = index;
-                        expected_data = fifo_data[index];
-                        expected_tid  = channel_tid[index];
-                        break;
-                    end
-                end
-            end
-
-            expected_valid = (selected != -1);
-            expected_pop = '0;
-            if (expected_valid && tready) expected_pop = channel_mask_t'(1) << selected;
-            if ({tvalid, tlast, fifo_pop} !== {expected_valid, 1'b0, expected_pop})
-                $fatal(1, "NUM_CHANNELS=%0d: tvalid=%b tlast=%b pop=%b, expected %b/0/%b",
-                       NUM_CHANNELS, tvalid, tlast, fifo_pop, expected_valid, expected_pop);
-            if (expected_valid) begin
-                if ({tdata, tid} !== {expected_data, expected_tid})
-                    $fatal(1, "NUM_CHANNELS=%0d: channel %0d data/TID=%08h/%02h, expected %08h/%02h",
-                           NUM_CHANNELS, selected, tdata, tid, expected_data, expected_tid);
-                if (tready) begin
-                    next_priority = (selected + 1) % NUM_CHANNELS;
-                    held_channel = -1;
-                    transfers++;
-                end
-                else begin
-                    held_channel = selected;
-                end
-            end
-        end
-    end
-
-    // Все входы стенда меняются на спаде системного такта.
-    task automatic push_words(input channel_mask_t mask, input word_t value);
-        fifo_push = mask;
-        for (int i = 0; i < NUM_CHANNELS; i++) begin
-            fifo_write_data[i] = value + (word_t'(i) << 16);
-        end
-        @(negedge clk);
-        fifo_push = '0;
+    task automatic check_axis;
+        if (tvalid !== (out_channel >= 0) || tlast !== 1'b0)
+            $fatal(1, "N=%0d: tvalid=%b tlast=%b, expected %b/0",
+                   NUM_CHANNELS, tvalid, tlast, out_channel >= 0);
+        if (out_channel >= 0 && {tdata, tid} !== {expected_data, expected_tid})
+            $fatal(1, "N=%0d: channel %0d data/TID=%08h/%02h, expected %08h/%02h",
+                   NUM_CHANNELS, out_channel, tdata, tid, expected_data, expected_tid);
     endtask
 
-    task automatic wait_empty;
-        do @(negedge clk); while (|fifo_valid);
+    // Записи FIFO и TID принимаются на том же фронте, что извлечение и передача.
+    task automatic cycle(
+        input bit ready,
+        input channel_mask_t push = '0,
+        input sample_t base_sample = '0,
+        input channel_mask_t clear = '0,
+        input channel_mask_t tid_write = '0,
+        input logic [7:0] new_tid = '0
+    );
+        channel_mask_t expected_pop;
+        int idx;
+
+        tready = ready;
+        for (int i = 0; i < NUM_CHANNELS; i++) begin
+            fifo_valid[i] = (fifo_level[i] != 0) && !clear[i];
+            fifo_data[i]  = fifo_valid[i] ? queue_data[i][0] : 'x;
+        end
+
+        @(posedge clk);
+        check_axis();
+
+        if (out_channel >= 0 && ready) begin
+            next_priority = (out_channel + 1) % NUM_CHANNELS;
+            out_channel   = -1;
+            transfers++;
+        end
+
+        expected_pop = '0;
+        for (int offset = 0; offset < NUM_CHANNELS; offset++) begin
+            idx = (next_priority + offset) % NUM_CHANNELS;
+            if (out_channel < 0 && fifo_level[idx] != 0 && !clear[idx]) begin
+                out_channel       = idx;
+                expected_data     = {19'b0, queue_data[idx][0]};
+                expected_tid      = channel_tid[idx];
+                expected_pop[idx] = 1'b1;
+            end
+        end
+        if (fifo_pop !== expected_pop)
+            $fatal(1, "N=%0d: fifo_pop=%b, expected %b", NUM_CHANNELS, fifo_pop, expected_pop);
+
+        for (int i = 0; i < NUM_CHANNELS; i++) begin
+            if (clear[i]) begin
+                fifo_level[i] = 0;
+            end
+            else begin
+                if (expected_pop[i]) begin
+                    fifo_level[i]--;
+                    for (int j = 0; j < fifo_level[i]; j++) begin
+                        queue_data[i][j] = queue_data[i][j+1];
+                    end
+                end
+                if (push[i]) begin
+                    if (fifo_level[i] == FIFO_DEPTH)
+                        $fatal(1, "N=%0d: testbench overflowed FIFO %0d", NUM_CHANNELS, i);
+                    queue_data[i][fifo_level[i]] = base_sample + sample_t'(i << 8);
+                    fifo_level[i]++;
+                end
+            end
+            if (tid_write[i]) begin
+                channel_tid[i] <= new_tid;
+            end
+        end
+
+        @(negedge clk);
+        check_axis();
+    endtask
+
+    task automatic hard_reset;
+        // Принудительно выставляем доступность FIFO и tready во время сброса.
+        fifo_valid = '1;
+        tready = 1'b1;
+        #2 rst_n = 1'b0;
+        #1;
+        if ({tvalid, tlast, fifo_pop} !== '0)
+            $fatal(1, "N=%0d: active AXI output or FIFO pop during reset", NUM_CHANNELS);
+
+        repeat (2) @(negedge clk);
+        fifo_valid = '0;
+        tready = 1'b0;
+        for (int i = 0; i < NUM_CHANNELS; i++) begin
+            fifo_level[i] = 0;
+            channel_tid[i] = 8'(i);
+        end
+        out_channel = -1;
+        next_priority = 0;
+        transfers = 0;
+        rst_n = 1'b1;
     endtask
 
     initial begin : run_tests
-        int before_stall;
-        int before_burst;
+        int before_test;
+        channel_mask_t mask;
 
         done = 1'b0;
-        repeat (2) @(negedge clk);
-        rst_n = 1'b1;
-        for (int i = 0; i < NUM_CHANNELS; i++) begin
-            channel_tid[i] = 8'h10 + 8'(i);
+        hard_reset();
+
+        // Загрузка при tready=0, запись TID на фронте извлечения и три обхода без пауз.
+        cycle(0, '1, 13'h10C8);
+        cycle(0, '1, 13'h1C80, '0, FIRST_CHANNEL, 8'h20);
+        cycle(0, '1, 13'h0481);
+        for (int i = 0; i < 3 * NUM_CHANNELS; i++) begin
+            cycle(1);
+            if (transfers != i + 1)
+                $fatal(1, "N=%0d: unexpected AXI bubble in continuous traffic", NUM_CHANNELS);
+        end
+        cycle(1);
+
+        // Все сочетания доступных каналов, в том числе с одинаковыми TID.
+        cycle(1, '0, '0, '0, '1, 8'h55);
+        for (int bits = 1; bits < (1 << NUM_CHANNELS); bits++) begin
+            mask = channel_mask_t'(bits);
+            before_test = transfers;
+            cycle(1, mask, 13'(bits));
+            repeat ($countones(mask) + 1) cycle(1);
+            if (transfers != before_test + $countones(mask))
+                $fatal(1, "N=%0d: lost word for FIFO mask %b", NUM_CHANNELS, mask);
         end
 
-        // Три полных обхода без пауз, начиная с нулевого канала.
-        for (int i = 0; i < 3; i++) begin
-            push_words('1, 32'hA000_0000 + word_t'(i));
-        end
-        channel_en = '1;
-        tready = 1'b1;
-        wait_empty();
-        if (transfers != 3 * NUM_CHANNELS)
-            $fatal(1, "NUM_CHANNELS=%0d: wrong transfer count after three full rounds", NUM_CHANNELS);
+        // Очистка FIFO и изменение TID во время паузы сохраняют уже загруженное слово.
+        before_test = transfers;
+        cycle(0, LAST_CHANNEL, 13'h0331);
+        cycle(0, LAST_CHANNEL, 13'h0332, '0, LAST_CHANNEL, 8'hFE);
+        cycle(0, ~LAST_CHANNEL, 13'h0333, LAST_CHANNEL);
+        repeat (5) cycle(0);
+        repeat (NUM_CHANNELS) cycle(1);
+        if (transfers != before_test + NUM_CHANNELS)
+            $fatal(1, "N=%0d: channel reset removed loaded data or left stale FIFO data", NUM_CHANNELS);
 
-        // С нуля пропускаем пустой канал и, при трёх и более входах, выключенный непустой.
-        before_stall = transfers;
-        channel_en = '0;
-        tready = 1'b0;
-        push_words(LAST_CHANNEL, 32'hB000_0001);
-        push_words(LAST_CHANNEL, 32'hB000_0002);
-        if (NUM_CHANNELS > 2) begin
-            push_words(FIRST_CHANNEL << 1, 32'hB000_0003);
-        end
-        channel_en = (NUM_CHANNELS > 2) ? ~(FIRST_CHANNEL << 1) : '1;
-        @(negedge clk);
+        // На фронте сброса одного канала остальные FIFO доступны для замены слова.
+        before_test = transfers;
+        cycle(0, LAST_CHANNEL, 13'h0381);
+        cycle(0, '1, 13'h0382);
+        cycle(1, '0, '0, LAST_CHANNEL);
+        repeat (NUM_CHANNELS) cycle(1);
+        if (transfers != before_test + NUM_CHANNELS)
+            $fatal(1, "N=%0d: channel reset affected the other FIFOs", NUM_CHANNELS);
 
-        // Меняем TID и разрешение выбранного канала. На нулевом канале появляется слово.
-        channel_tid[NUM_CHANNELS-1] = 8'hFE;
-        channel_en &= ~LAST_CHANNEL;
-        if (NUM_CHANNELS > 1) begin
-            push_words(FIRST_CHANNEL, 32'hB000_0004);
-        end
-        repeat (5) @(negedge clk);
-        tready = 1'b1;
-        repeat (4) @(negedge clk);
-        if ((transfers != before_stall + 1 + (NUM_CHANNELS > 1)) || tvalid !== 1'b0)
-            $fatal(1, "NUM_CHANNELS=%0d: masked FIFO was read or the held transfer was lost", NUM_CHANNELS);
-        channel_en = '1;
-        wait_empty();
-        if (transfers != before_stall + 2 + (NUM_CHANNELS > 1) + (NUM_CHANNELS > 2))
-            $fatal(1, "NUM_CHANNELS=%0d: missing word after re-enabling FIFOs", NUM_CHANNELS);
+        // При глобальной очистке принять выставленное слово и пропустить новые извлечения.
+        before_test = transfers;
+        cycle(0, '1, 13'h0441);
+        cycle(0, '1, 13'h0442);
+        cycle(1, '0, '0, '1);
+        cycle(1);
+        if (transfers != before_test + 1)
+            $fatal(1, "N=%0d: global reset removed loaded data or left stale FIFO data", NUM_CHANNELS);
 
-        // При периодических остановках все каналы должны выдать слова в порядке round-robin.
-        before_burst = transfers;
-        channel_en = '0;
-        tready = 1'b0;
-        for (int i = 0; i < 5; i++) begin
-            push_words('1, 32'hC000_0000 + word_t'(i));
+        // Полное FIFO одновременно отдаёт старую голову и принимает новое измерение.
+        before_test = transfers;
+        for (int i = 0; i <= FIFO_DEPTH; i++) begin
+            cycle(0, LAST_CHANNEL, 13'h0550 + sample_t'(i));
         end
-        channel_en = '1;
-        for (int i = 0; i < 10 * NUM_CHANNELS; i++) begin
-            tready = i[0];
-            @(negedge clk);
-        end
-        if (transfers != before_burst + 5 * NUM_CHANNELS || fifo_valid !== '0)
-            $fatal(1, "NUM_CHANNELS=%0d: queues did not drain with periodic backpressure", NUM_CHANNELS);
+        if (fifo_level[NUM_CHANNELS-1] != FIFO_DEPTH)
+            $fatal(1, "N=%0d: expected a full FIFO behind the stalled output", NUM_CHANNELS);
+        cycle(1, LAST_CHANNEL, 13'h057F);
+        repeat (FIFO_DEPTH + 1) cycle(1);
+        if (transfers != before_test + FIFO_DEPTH + 2)
+            $fatal(1, "N=%0d: wrong transfer count during FIFO replacement", NUM_CHANNELS);
 
-        // Сбрасываем арбитр и FIFO при выставленном, но ещё не принятом слове.
-        tready = 1'b0;
-        push_words(LAST_CHANNEL, 32'hD000_0000);
-        @(negedge clk);
-        rst_n = 1'b0;
-        repeat (2) @(negedge clk);
-        rst_n = 1'b1;
-        tready = 1'b1;
-        push_words('1, 32'hD000_0001);
-        wait_empty();
+        cycle(0, '1, 13'h0661);
+        cycle(0);
+        hard_reset();
+        cycle(1, '1, 13'h0662);
+        repeat (NUM_CHANNELS + 1) cycle(1);
         if (transfers != NUM_CHANNELS)
-            $fatal(1, "NUM_CHANNELS=%0d: incorrect transfers after reset", NUM_CHANNELS);
+            $fatal(1, "N=%0d: incorrect transfers after hardware reset", NUM_CHANNELS);
 
         done = 1'b1;
     end
@@ -218,10 +231,9 @@ endmodule
 module tdl_rx_axis_arbiter_tb_top;
     logic [3:0] done;
 
-    tdl_rx_axis_arbiter_test #(.NUM_CHANNELS(1)) test_1 (.done(done[0]));
-    tdl_rx_axis_arbiter_test #(.NUM_CHANNELS(2)) test_2 (.done(done[1]));
-    tdl_rx_axis_arbiter_test #(.NUM_CHANNELS(3)) test_3 (.done(done[2]));
-    tdl_rx_axis_arbiter_test #(.NUM_CHANNELS(4)) test_4 (.done(done[3]));
+    for (genvar n = 1; n <= 4; n++) begin : gen_test
+        tdl_rx_axis_arbiter_test #(.NUM_CHANNELS(n)) test_n (.done(done[n-1]));
+    end
 
     initial begin
         wait (&done);
