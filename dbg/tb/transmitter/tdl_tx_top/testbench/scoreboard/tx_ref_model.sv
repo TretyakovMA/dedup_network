@@ -80,13 +80,26 @@ class tx_ref_model extends uvm_component;
     endfunction
 
     task post_configure_phase(uvm_phase phase);
-        policy = get_policy();
+        if (!cfg.bypass_en)
+            policy = get_policy();
     endtask
+
+    // CRC-8/I-432-1 по битам RAW[31:8], старший бит первым.
+    function bit [7:0] calculate_raw_crc(sdr_transaction item);
+        bit [23:0] payload = {2'b01, item.raw_reserved, item.slot, item.temperature};
+        bit [7:0] crc = '0;
+        for (int i = 23; i >= 0; i--) begin
+            bit feedback = crc[7] ^ payload[i];
+            crc <<= 1;
+            if (feedback)
+                crc ^= 8'h07;
+        end
+        return crc ^ 8'h55;
+    endfunction
 
     task run_phase(uvm_phase phase);
         i2c_transaction  i2c_item;
         sdr_transaction  sdr_item;
-        bit [31:0]       word_data;
         int              slot;
 
         forever begin
@@ -108,21 +121,26 @@ class tx_ref_model extends uvm_component;
                 continue;
             end
 
-            // Добавление ожидаемой sdr транзакции
-            if(i2c_item.op == I2C_RD) begin
-                word_data = {19'b0, 2'(slot), i2c_item.data[0], i2c_item.data[1][7:5]};
-                
-                if (cfg.bypass_en) begin
-                    sdr_item            = sdr_transaction::type_id::create("sdr_item");
-                    sdr_item.data       = word_data;
-                    sdr_item.key        = '0;
-                    sdr_item.frame_type = FRAME_RAW;
-                end 
-                else begin
-                    sdr_item = policy.encode(word_data, cfg);
-                end
-                exp_sdr_ap.write(sdr_item);
+            if (i2c_item.op != I2C_RD)
+                continue;
+            if (i2c_item.data.size() != 2) begin
+                `uvm_error(get_name(), $sformatf("Expected 2 LM75AD bytes, got %0d", i2c_item.data.size()))
+                continue;
             end
+
+            sdr_item = sdr_transaction::type_id::create("expected_sdr");
+            sdr_item.slot = slot[1:0];
+            sdr_item.temperature = {i2c_item.data[0], i2c_item.data[1][7:5]};
+            if (cfg.bypass_en) begin
+                sdr_item.frame_type = FRAME_RAW;
+                sdr_item.crc = calculate_raw_crc(sdr_item);
+                sdr_item.fields_to_data();
+            end 
+            else begin
+                sdr_item = policy.encode({19'b0, sdr_item.slot, sdr_item.temperature}, cfg);
+                sdr_item.compare_crc = 1'b0;
+            end
+            exp_sdr_ap.write(sdr_item);
         end
     endtask
 endclass

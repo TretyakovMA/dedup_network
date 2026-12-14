@@ -178,6 +178,8 @@ addrmap tx_regs {
             sw      = rw;
             hw      = r;
             onwrite = woset;
+            // Установка по force_accept на фронте записи, без задержки на singlepulse.
+            hwset;
             hwclr;
             precedence = hw;
             reset   = 1'b0;
@@ -200,8 +202,6 @@ addrmap tx_regs {
             reset = 1'b0;
             singlepulse;
         } force_reset[2:2];
-
-        soft_reset->hwset = force_reset;
 
         field {
             name  = "RESERVED";

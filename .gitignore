@@ -5,6 +5,7 @@
 *.wlf
 *.dll
 *.vstf
+docs/report/пример_*
 transcript
 work/
 rtl_work/
