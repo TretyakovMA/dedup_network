@@ -14,12 +14,12 @@ module tdl_tx_controller_test #(
     bit clk;
     always #5ns clk = ~clk;
     logic rst_n, clear, cancel_tx, take_en, bypass_en, backend_ready;
-    logic [31:0] policy_cfg, policy_req_cfg, policy_word;
+    logic [31:0] policy_cfg, policy_req_cfg;
     logic refresh_en, refresh_en_q, refresh_due, counter_due;
     logic [1:0] refresh_period, refresh_period_q;
     logic busy, fifo_empty, fifo_rd_en;
     logic [2:0] state_code;
-    sample_t fifo_rdata, lookup_word, desc_data, dict_wr_data;
+    sample_t fifo_rdata, lookup_word, policy_word, desc_data, dict_wr_data;
     logic lookup_req_valid, lookup_req_ready, lookup_rsp_valid, lookup_rsp_ready, lookup_hit;
     logic policy_req_valid, policy_req_ready, policy_rsp_valid, policy_rsp_ready;
     logic policy_hit, policy_admit, policy_bf_filtered, policy_commit;
@@ -123,7 +123,7 @@ module tdl_tx_controller_test #(
 
     task automatic check_snapshot(input sample_t data, input logic [31:0] cfg,
                                   input bit enabled, input logic [1:0] code);
-        check(lookup_word == data && policy_word == {19'b0, data}, "word or zero extension");
+        check(lookup_word == data && policy_word == data, "lookup or policy sample");
         check(policy_req_cfg == cfg, "policy snapshot");
         check(refresh_en_q == enabled && refresh_period_q == code, "refresh snapshot");
     endtask

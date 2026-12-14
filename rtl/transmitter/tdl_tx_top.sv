@@ -120,7 +120,7 @@ module tdl_tx_top #(
     // Запрос к политике со снимком настроек и подтверждение результата.
     logic                  policy_req_valid;
     logic                  policy_req_ready;
-    logic [31:0]           policy_word;
+    logic [SAMPLE_WIDTH-1:0] policy_word;
     logic                  policy_hit;
     logic [INDEX_WIDTH-1:0] policy_hit_key;
     logic [31:0]           policy_req_cfg;

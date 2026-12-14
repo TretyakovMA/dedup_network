@@ -6,13 +6,13 @@ module tdl_tx_policy_test #(
     timeunit 1ns;
     timeprecision 1ps;
 
-    import tdl_tab_hash_pkg::TABLE_SEED;
-    import tdl_tab_hash_pkg::mix32;
+    import tx_hash_ref_pkg::ref_hash;
 
     localparam int INDEX_WIDTH = $clog2(DICT_SIZE);
     localparam int MAX_TINYLFU_MAINTENANCE_CYCLES = 518;
     localparam time CLK_PERIOD = 20ns;
-    typedef logic [31:0] word_t;
+    typedef logic [12:0] word_t;
+    typedef logic [31:0] config_t;
     typedef logic [INDEX_WIDTH-1:0] key_t;
     typedef struct packed {
         bit hit, admit, bf_filtered, update_bf, update_cms;
@@ -25,7 +25,8 @@ module tdl_tx_policy_test #(
     logic clk = 1'b0;
     logic rst_n = 1'b0;
     logic clear = 1'b0, mem_init_done;
-    word_t policy_cfg, policy_req_cfg, policy_word;
+    config_t policy_cfg, policy_req_cfg;
+    word_t policy_word;
     logic policy_req_valid, policy_req_ready, policy_hit;
     key_t policy_hit_key, next_free_key, policy_key;
     logic [DICT_SIZE-1:0] valid_bits;
@@ -101,26 +102,13 @@ module tdl_tx_policy_test #(
     end
 
     // Literal packing also checks the shared package layout used in the RTL.
-    function automatic word_t settings(input int algo, input int n_prob,
+    function automatic config_t settings(input int algo, input int n_prob,
                                         input bit cu_disable = 0, input bit aging_disable = 1,
                                         input bit bf_en = 0, input int period = 0);
         return {16'(period), 8'(n_prob), 3'b000, bf_en, aging_disable, cu_disable, 2'(algo)};
     endfunction
 
-    function automatic logic [11:0] ref_hash(input word_t word, input int index);
-        word_t mixed;
-        logic [11:0] result;
-        result = '0;
-        for (int byte_index = 0; byte_index < 4; byte_index++) begin
-            mixed = mix32(TABLE_SEED ^ ((index + 1) * 32'h9E37_79B9)
-                          ^ ((byte_index + 1) * 32'h85EB_CA6B)
-                          ^ ((int'(word[8*byte_index +: 8]) + 1) * 32'hC2B2_AE35));
-            result ^= mixed[11:0];
-        end
-        return result;
-    endfunction
-
-    function automatic decision_t predict(input word_t word, input word_t cfg);
+    function automatic decision_t predict(input word_t word, input config_t cfg);
         decision_t d;
         int free_row, victim, min_count, c0, c1, old_min, estimate;
         bit [DICT_SIZE-1:0] usage_copy;
@@ -294,7 +282,7 @@ module tdl_tx_policy_test #(
     endtask
 
     task automatic check_configuration();
-        word_t saved;
+        config_t saved;
         saved = policy_cfg;
         // Software may select any mode before the first word. No snapshot is qualified.
         for (int algo = 1; algo < 4; algo++) begin
@@ -338,7 +326,7 @@ module tdl_tx_policy_test #(
         if (policy_req_ready !== 1'b1) $fatal(1, "Configuration recovery failed");
     endtask
 
-    task automatic request_word(input word_t word, input word_t cfg, input decision_t d);
+    task automatic request_word(input word_t word, input config_t cfg, input decision_t d);
         int cycles;
         @(negedge clk);
         policy_req_valid = 1'b1;
@@ -416,7 +404,7 @@ module tdl_tx_policy_test #(
         prob_order[0] = int'(d.key);
     endtask
 
-    task automatic commit_model(input word_t word, input word_t cfg, input decision_t d,
+    task automatic commit_model(input word_t word, input config_t cfg, input decision_t d,
                                 output bit expect_aging);
         int candidate, period;
         expect_aging = 1'b0;
@@ -473,7 +461,7 @@ module tdl_tx_policy_test #(
         end
     endtask
 
-    task automatic transact(input word_t word, input word_t cfg,
+    task automatic transact(input word_t word, input config_t cfg,
                             input int response_stall = 0, input int commit_stall = 0);
         decision_t d;
         bit expect_aging;
@@ -526,29 +514,31 @@ module tdl_tx_policy_test #(
     endtask
 
     task automatic test_mode(input int algo, input int n_prob);
-        word_t cfg, candidate, word;
+        config_t cfg;
+        word_t candidate, word;
         decision_t d;
         int row;
         reset_dut(algo, n_prob);
         cfg = settings(algo, n_prob);
         if (algo == 1) begin
             // Probationary eviction is required even while Protected is empty.
-            for (int i = 0; i < n_prob+2; i++) transact(32'h1100_0000 + word_t'(i), cfg, 1, 2);
+            for (int i = 0; i < n_prob+2; i++) transact(13'h0100 + word_t'(i), cfg, 1, 2);
             if (dict_full) $fatal(1, "SLRU filled Protected with misses");
         end
         for (int i = 0; i < DICT_SIZE; i++) begin
-            word = 32'h2200_0000 + word_t'(i);
+            word = 13'h0400 + word_t'(i);
             transact(word, cfg);
             if (algo == 1) transact(word, cfg); // Fill Protected by promotion.
         end
         if (!dict_full) $fatal(1, "N=%0d directed fill did not fill dictionary", DICT_SIZE);
         repeat (20) transact(resident[DICT_SIZE-1], cfg, 2, 3);
         for (int i = 0; i < DICT_SIZE+3; i++)
-            transact(32'h3300_0000 + word_t'(i), cfg, 1, 2);
+            transact(13'h0800 + word_t'(i), cfg, 1, 2);
         if (algo == 0) begin
-            candidate = 32'h8100_0000;
+            candidate = 13'h1000;
             d = predict(candidate, cfg);
             while (d.hit || d.admit) begin
+                if (&candidate) $fatal(1, "No 13-bit candidate for CMS equality");
                 candidate++;
                 d = predict(candidate, cfg);
             end
@@ -557,13 +547,13 @@ module tdl_tx_policy_test #(
             // First BF RAW, then pass from old generation, then exact hit.
             reset_dut(0, n_prob);
             cfg = settings(0, n_prob, 0, 0, 1, 1);
-            transact(32'h1234_5678, cfg, 2, 4);
-            transact(32'h1234_5678, cfg, 1, 3);
-            transact(32'h1234_5678, settings(0, n_prob, 1, 1, 1, 1));
-            transact(32'habcd_ef01, settings(0, n_prob, 1, 0, 0, 1));
+            transact(13'h1678, cfg, 2, 4);
+            transact(13'h1678, cfg, 1, 3);
+            transact(13'h1678, settings(0, n_prob, 1, 1, 1, 1));
+            transact(13'h0f01, settings(0, n_prob, 1, 0, 0, 1));
             // Enable counter aging only on the last commit of a four-word interval.
-            repeat (3) transact(32'h1234_5678, settings(0, n_prob, 0, 1, 0, 4));
-            transact(32'h1234_5678, settings(0, n_prob, 0, 0, 0, 4), 2, 3);
+            repeat (3) transact(13'h1678, settings(0, n_prob, 0, 1, 0, 4));
+            transact(13'h1678, settings(0, n_prob, 0, 0, 0, 4), 2, 3);
         end
         repeat (8) begin
             cfg = settings(algo, n_prob, bit'($urandom_range(1, 0)), bit'($urandom_range(1, 0)),
@@ -571,7 +561,7 @@ module tdl_tx_policy_test #(
             repeat (30) begin
                 row = int'($urandom_range(DICT_SIZE-1, 0));
                 word = valid_bits[row] && $urandom_range(1, 0) ? resident[row] :
-                       32'hbad0_0000 + word_t'($urandom_range(48, 0));
+                       13'h1800 + word_t'($urandom_range(48, 0));
                 transact(word, cfg, int'($urandom_range(3, 0)), int'($urandom_range(3, 0)));
             end
         end
@@ -585,22 +575,22 @@ module tdl_tx_policy_test #(
 
     task automatic test_resets();
         decision_t d;
-        word_t cfg;
+        config_t cfg;
         for (int algo = 0; algo < 4; algo++) begin
             reset_dut(algo, 1);
             cfg = settings(algo, 1);
-            d = predict(32'h4321_5678, cfg);
-            request_word(32'h4321_5678, cfg, d);
+            d = predict(13'h0678, cfg);
+            request_word(13'h0678, cfg, d);
             reset_dut(algo, 1); // Pending response is discarded.
-            request_word(32'h4321_5678, cfg, d);
+            request_word(13'h0678, cfg, d);
             accept_response();
             reset_dut(algo, 1); // Accepted response still has no committed effect.
-            transact(32'h4321_5678, cfg);
+            transact(13'h0678, cfg);
         end
         reset_dut(0, 1);
         cfg = settings(0, 1, 0, 0, 1, 1);
-        d = predict(32'hdead_beef, cfg);
-        request_word(32'hdead_beef, cfg, d);
+        d = predict(13'h1eef, cfg);
+        request_word(13'h1eef, cfg, d);
         accept_response();
         @(negedge clk);
         policy_commit = 1'b1;
@@ -610,7 +600,7 @@ module tdl_tx_policy_test #(
         if (policy_req_ready !== 1'b0 || dut.u_tinylfu.aging_busy !== 1'b1)
             $fatal(1, "Expected in-flight service before reset");
         reset_dut(0, 1);
-        transact(32'hdead_beef, cfg);
+        transact(13'h1eef, cfg);
     endtask
 
     task automatic clear_dut(input int next_algo, input int next_quota, input bit with_commit = 0);
@@ -644,10 +634,11 @@ module tdl_tx_policy_test #(
     endtask
 
     task automatic test_clear();
-        word_t cfg, sample;
+        config_t cfg;
+        word_t sample;
         decision_t d;
         int pulses;
-        sample = 32'h0000_10c8;
+        sample = 13'h10c8;
         reset_dut(2, 1);
         // WAIT_INIT must finish even when SLRU rejects the active quota.
         clear_dut(1, DICT_SIZE == 256 ? 0 : DICT_SIZE);
@@ -717,7 +708,8 @@ module tdl_tx_policy_test #(
     endtask
 
     task automatic test_maintenance_busy();
-        word_t cfg, word;
+        config_t cfg;
+        word_t word;
         decision_t d;
         bit expect_aging;
         time committed_at;
@@ -725,7 +717,7 @@ module tdl_tx_policy_test #(
 
         reset_dut(0, 1);
         cfg = settings(0, 1, 0, 0, 1, 2);
-        word = 32'h1234_5678;
+        word = 13'h1678;
         transact(word, cfg); // First miss sets BF bits without admitting the word.
 
         d = predict(word, cfg);

@@ -39,7 +39,7 @@ module tdl_tx_reset_ctrl_tb_top;
         .clk(clk), .rst_n(rst_n), .clear(datapath_clear),
         .policy_cfg(cfg), .policy_req_cfg(cfg),
         .policy_req_valid(request), .policy_req_ready(ready),
-        .policy_word(32'h0000_10c8), .policy_hit(1'b0), .policy_hit_key(2'd0),
+        .policy_word(13'h10c8), .policy_hit(1'b0), .policy_hit_key(2'd0),
         .valid_bits(4'd0), .dict_full(1'b0), .next_free_key(2'd0),
         .policy_rsp_valid(response), .policy_rsp_ready(1'b0), .policy_commit(1'b0),
         .policy_admit(), .policy_key(), .policy_bf_filtered(), .aging_done(),

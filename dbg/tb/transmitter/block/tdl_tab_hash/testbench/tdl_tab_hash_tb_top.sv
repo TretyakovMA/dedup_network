@@ -1,12 +1,14 @@
 `timescale 1ns/1ps
 
 module tdl_tab_hash_tb_top;
+    import tx_hash_ref_pkg::ref_hash;
+
     logic clk;
     logic rst_n;
     logic clear;
     logic in_valid;
     logic in_ready;
-    logic [31:0] data_in;
+    logic [12:0] data_in;
     logic out_valid;
     logic out_ready;
     logic [11:0] h_bf1;
@@ -16,10 +18,9 @@ module tdl_tab_hash_tb_top;
 
     tdl_tab_hash dut (.*);
 
-    // Fixed sample sizes keep every full-address histogram well populated.
-    localparam int RANDOM_SAMPLES = 262144;
-    localparam int SWEEP_SAMPLES = 65536;
-    localparam int MAX_BINS = 4096;
+    // One exhaustive sweep. At least 16 samples per bin on average.
+    localparam int SAMPLE_COUNT = 1 << 13;
+    localparam int MAX_BINS = 512;
     localparam int PAIR_COUNT = 6;
     localparam real SIGMA_LIMIT = 8.0;
 
@@ -29,10 +30,7 @@ module tdl_tab_hash_tb_top;
     int unsigned observed_samples;
     int quality_failures = 0;
     bit test_passed = 1'b0;
-    logic [31:0] quality_seed = 32'h1357_9BDF;
-
-    typedef enum int { RANDOM_WORDS, LOW_COUNTER, MID_COUNTER, HIGH_COUNTER,
-                       FIXED_PREFIX, FIXED_SUFFIX, MIRRORED_HALVES } dataset_t;
+    logic [31:0] traffic_seed = 32'h1357_9BDF;
 
     function automatic logic [31:0] next_random(input logic [31:0] state);
         logic [31:0] value;
@@ -70,15 +68,15 @@ module tdl_tab_hash_tb_top;
         values[2] = int'(h_cms1);
         values[3] = int'(h_cms2);
         foreach (values[h]) begin
-            histogram[h][values[h]]++;
+            histogram[h][values[h] & (MAX_BINS-1)]++;
             for (int bit_index = 0; bit_index < (h < 2 ? 12 : 8); bit_index++)
                 bit_ones[h][bit_index] += (values[h] >> bit_index) & 1;
         end
         pair_index = 0;
         for (int first = 0; first < 4; first++) begin
             for (int second = first + 1; second < 4; second++) begin
-                // 64 x 64 joint bins, at least 16 observations expected per bin.
-                bin_index = ((values[first] & 63) << 6) | (values[second] & 63);
+                // 16 x 16 joint bins for each pair of hashes.
+                bin_index = ((values[first] & 15) << 4) | (values[second] & 15);
                 pair_histogram[pair_index][bin_index]++;
                 pair_index++;
             end
@@ -141,8 +139,8 @@ module tdl_tab_hash_tb_top;
             $fatal(1, "%s received=%0d expected=%0d", dataset_name, observed_samples, sample_count);
         bit_limit = SIGMA_LIMIT * $sqrt(real'(sample_count) * 0.25);
         for (int h = 0; h < 4; h++) begin
-            check_histogram({dataset_name, "/", hash_name(h)}, histogram[h],
-                            h < 2 ? 4096 : 256, sample_count);
+            check_histogram({dataset_name, "/", hash_name(h), h < 2 ? "_low9" : "_full"}, histogram[h],
+                            h < 2 ? MAX_BINS : 256, sample_count);
             max_bit_deviation = 0.0;
             for (int b = 0; b < (h < 2 ? 12 : 8); b++) begin
                 delta = real'(bit_ones[h][b]) - real'(sample_count) / 2.0;
@@ -160,48 +158,15 @@ module tdl_tab_hash_tb_top;
         pair_index = 0;
         for (int first = 0; first < 4; first++) begin
             for (int second = first + 1; second < 4; second++) begin
-                check_histogram({dataset_name, "/", hash_name(first), "_", hash_name(second), "_low6"},
-                                pair_histogram[pair_index], 4096, sample_count);
+                check_histogram({dataset_name, "/", hash_name(first), "_", hash_name(second), "_low4"},
+                                pair_histogram[pair_index], 256, sample_count);
                 pair_index++;
             end
         end
     endtask
 
-    task automatic run_dataset(input dataset_t kind, input string label, input int sample_count);
-        logic [31:0] random_state;
-        clear_statistics();
-        random_state = quality_seed;
-        $display("DATASET %s N=%0d seed=%08h", label, sample_count, quality_seed);
-        // One final bubble drains the output register. Count only handshakes.
-        for (int sample_index = 0; sample_index <= sample_count; sample_index++) begin
-            @(negedge clk);
-            out_ready = 1'b1;
-            in_valid = (sample_index < sample_count);
-            case (kind)
-                RANDOM_WORDS: begin
-                    random_state = next_random(random_state);
-                    data_in = random_state;
-                end
-                LOW_COUNTER: data_in = 32'(sample_index);
-                MID_COUNTER: data_in = 32'(sample_index) << 7;
-                HIGH_COUNTER: data_in = 32'(sample_index) << 14;
-                FIXED_PREFIX: data_in = {16'hA55A, 16'(sample_index)};
-                FIXED_SUFFIX: data_in = {16'(sample_index), 16'h5AA5};
-                MIRRORED_HALVES: data_in = {16'(sample_index), 16'(sample_index)};
-                default: $fatal(1, "Unknown dataset");
-            endcase
-            @(posedge clk);
-            if (in_ready !== 1'b1) $fatal(1, "Unexpected input stall in throughput test");
-            if (out_valid === 1'b1 && out_ready) record_output();
-            else if (sample_index != 0) $fatal(1, "Missing result in continuous stream");
-            #1;
-        end
-        if (out_valid !== 1'b0) $fatal(1, "Output did not drain at dataset boundary");
-        check_statistics(label, sample_count);
-    endtask
-
     initial begin
-        #20000000;
+        #500000;
         $fatal(1, "tdl_tab_hash test timed out");
     end
 
@@ -211,33 +176,24 @@ module tdl_tab_hash_tb_top;
     end
 
     typedef logic [39:0] hashes_t;
-    bit expected_valid;
+    bit expected_valid, accepted;
     hashes_t expected_hashes;
+    logic [12:0] expected_sample;
 
-    // Regenerate each entry from its coordinates without reading the DUT's ROMs.
-    function automatic hashes_t reference_hashes(input logic [31:0] word);
-        logic [31:0] value, result[4];
-        foreach (result[h]) begin
-            result[h] = '0;
-            for (int b = 0; b < 4; b++) begin
-                value = tdl_tab_hash_pkg::TABLE_SEED
-                      ^ ((h + 1) * 32'h9E37_79B9)
-                      ^ ((b + 1) * 32'h85EB_CA6B)
-                      ^ ((int'(word[8*b +: 8]) + 1) * 32'hC2B2_AE35);
-                result[h] ^= tdl_tab_hash_pkg::mix32(value);
-            end
-        end
-        return {result[0][11:0], result[1][11:0], result[2][7:0], result[3][7:0]};
+    function automatic hashes_t reference_hashes(input logic [12:0] sample);
+        return {ref_hash(sample, 0), ref_hash(sample, 1),
+                8'(ref_hash(sample, 2)), 8'(ref_hash(sample, 3))};
     endfunction
 
     task automatic check_hashes(input hashes_t expected);
         if ({h_bf1, h_bf2, h_cms1, h_cms2} !== expected)
-            $fatal(1, "At %t hashes=%h expected=%h", $time, {h_bf1, h_bf2, h_cms1, h_cms2}, expected);
+            $fatal(1, "At %t sample=%h hashes=%h expected=%h", $time, expected_sample,
+                   {h_bf1, h_bf2, h_cms1, h_cms2}, expected);
     endtask
 
     // Check both sides of the edge: handshakes are masked immediately, storage clears on clk.
-    task automatic cycle(input bit send, input logic [31:0] word, input bit ready,
-                         input bit flush = 0, input bit reset = 0);
+    task automatic cycle(input bit send, input logic [12:0] word, input bit ready,
+                         input bit flush = 0, input bit reset = 0, input bit collect = 0);
         bit active, can_accept;
         @(negedge clk);
         rst_n     = !reset;
@@ -251,18 +207,22 @@ module tdl_tab_hash_tb_top;
         if ({in_ready, out_valid} !== {can_accept, active && expected_valid})
             $fatal(1, "At %t word=%h reset=%b clear=%b ready/valid=%b expected=%b",
                    $time, word, reset, flush, {in_ready, out_valid}, {can_accept, active && expected_valid});
+        accepted = send && can_accept;
         if (expected_valid)
             check_hashes(expected_hashes);
 
         @(posedge clk);
+        if (collect && out_valid && out_ready)
+            record_output();
         if (!active) begin
             expected_valid = 0;
             expected_hashes = '0;
         end else begin
             if (ready)
                 expected_valid = 0;
-            if (send && can_accept) begin
+            if (accepted) begin
                 expected_valid = 1;
+                expected_sample = word;
                 expected_hashes = reference_hashes(word);
             end
         end
@@ -275,14 +235,14 @@ module tdl_tab_hash_tb_top;
 
     task automatic test_handshake();
         // Clear an occupied register by hardware reset before the pending transfer.
-        cycle(1, 32'h1234_5678, 0);
-        check_hashes(40'h164_693_8B_71);
+        cycle(1, 13'h1234, 0);
+        check_hashes(40'h2D4_660_66_0D);
         cycle(0, '1, 0);
         cycle(1, '1, 1, 0, 1);
         cycle(0, '0, 1);
 
         // T0..T4 from the specification: two stalls, replacement, then drain.
-        cycle(1, 32'h0000_10C8, 1);
+        cycle(1, 13'h10C8, 1);
         check_hashes(40'h2B6_DE3_E4_64);
         repeat (2) cycle(1, '0, 0);
         cycle(1, '0, 1);
@@ -290,10 +250,10 @@ module tdl_tab_hash_tb_top;
         cycle(0, '0, 1);
 
         // Cancel at T1 with the consumer stalled, then at T3 with both parties ready.
-        cycle(1, 32'h0000_10C8, 1);
+        cycle(1, 13'h10C8, 1);
         cycle(1, '0, 0, 1);
         cycle(0, '0, 0);
-        cycle(1, 32'h0000_10C8, 1);
+        cycle(1, 13'h10C8, 1);
         repeat (2) cycle(1, '0, 0);
         cycle(1, '0, 1, 1);
         cycle(0, '0, 1);
@@ -301,7 +261,7 @@ module tdl_tab_hash_tb_top;
         // An empty register must also reject input during clear or overlapping resets.
         cycle(1, '1, 1, 1);
         cycle(1, '1, 1, 1, 1);
-        cycle(1, 32'h0000_1FFF, 0);
+        cycle(1, 13'h1FFF, 0);
         check_hashes(40'h6F8_823_AB_23);
         cycle(0, '0, 1);
     endtask
@@ -322,28 +282,35 @@ module tdl_tab_hash_tb_top;
             $fatal(1, "Unexpected TinyLFU hash table version or seed");
         test_handshake();
 
-        // All four slots and all 11-bit temperature codes, including negative values.
-        for (int sample = 0; sample < 8192; sample++)
-            cycle(1, {19'b0, 13'(sample)}, 1);
-        cycle(0, '0, 1);
-        $display("PASS: reset, clear, backpressure and all 8192 zero-extended TX samples");
+        // Compare each registered result against the former four-byte hash.
+        clear_statistics();
+        for (int sample = 0; sample < SAMPLE_COUNT; sample++)
+            cycle(1, 13'(sample), 1, 0, 0, 1);
+        cycle(0, '0, 1, 0, 0, 1);
+        check_statistics("all_samples", SAMPLE_COUNT);
+        $display("PASS: all 8192 samples x 4 hashes match zero-extended 32-bit v2");
 
-        if ($value$plusargs("HASH_SEED=%h", quality_seed)) begin
-            if (quality_seed == 0) $fatal(1, "HASH_SEED must be nonzero for xorshift32");
+        // Random stalls and bubbles. Hold the input stable until accepted.
+        void'($value$plusargs("HASH_SEED=%h", traffic_seed));
+        if (traffic_seed == 0)
+            $fatal(1, "HASH_SEED must be nonzero for xorshift32");
+        $display("HASH_TRAFFIC seed=%08h", traffic_seed);
+        repeat (4096) begin
+            logic [12:0] sample;
+            bit send;
+            traffic_seed = next_random(traffic_seed);
+            sample = traffic_seed[12:0];
+            send = traffic_seed[13];
+            do begin
+                traffic_seed = next_random(traffic_seed);
+                cycle(send, sample, traffic_seed[0]);
+            end while (send && !accepted);
         end
-        $display("HASH_TABLES version=%0d seed=%08h", tdl_tab_hash_pkg::TABLE_VERSION,
-                 tdl_tab_hash_pkg::TABLE_SEED);
-        run_dataset(RANDOM_WORDS, "random32", RANDOM_SAMPLES);
-        run_dataset(LOW_COUNTER, "counter_low18", RANDOM_SAMPLES);
-        run_dataset(MID_COUNTER, "counter_shift7", RANDOM_SAMPLES);
-        run_dataset(HIGH_COUNTER, "counter_high18", RANDOM_SAMPLES);
-        run_dataset(FIXED_PREFIX, "fixed_upper16", SWEEP_SAMPLES);
-        run_dataset(FIXED_SUFFIX, "fixed_lower16", SWEEP_SAMPLES);
-        run_dataset(MIRRORED_HALVES, "mirrored_halves", SWEEP_SAMPLES);
+        cycle(0, '0, 1);
         if (quality_failures != 0)
             $fatal(1, "HASH QUALITY FAILED: %0d checks", quality_failures);
         test_passed = 1'b1;
-        $display("PASS: tdl_tab_hash handshake, golden vectors and hash quality (1245184 words)");
+        $display("PASS: tdl_tab_hash reset, clear, backpressure, golden vectors and hash quality");
         $finish;
     end
 endmodule

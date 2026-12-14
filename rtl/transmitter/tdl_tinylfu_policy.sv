@@ -13,7 +13,7 @@ module tdl_tinylfu_policy #(
     output logic                   req_ready,
     input  logic                   req_hit,
     input  logic [INDEX_WIDTH-1:0] req_hit_key,
-    input  logic [31:0]            req_word,
+    input  logic [12:0]            req_word,
     input  logic                   req_cu_disable,
     input  logic                   req_aging_disable,
     input  logic                   req_bf_en,

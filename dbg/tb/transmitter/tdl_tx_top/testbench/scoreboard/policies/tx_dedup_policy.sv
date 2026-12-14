@@ -2,7 +2,7 @@
 `define TX_DEDUP_POLICY
 // Общая модель словаря для всех политик. Преобразует результат поиска и выбора ключа в кадр SDR.
 virtual class tx_dedup_policy extends uvm_object;
-    typedef bit [31:0] word_t;
+    typedef bit [12:0] word_t;
     typedef bit [TX_DICT_SIZE-1:0][3:0] counts_t;
 
     tx_config cfg;
@@ -18,7 +18,7 @@ virtual class tx_dedup_policy extends uvm_object;
     endfunction
 
     function void encode(sdr_transaction sdr_item);
-        word_t word = {19'b0, sdr_item.slot, sdr_item.temperature};
+        word_t word = {sdr_item.slot, sdr_item.temperature};
         int hit_key = keys_by_word.exists(word) ? keys_by_word[word] : -1;
         int key = select_key(word, hit_key);
 

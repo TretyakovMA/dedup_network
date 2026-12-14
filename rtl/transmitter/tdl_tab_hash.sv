@@ -7,7 +7,7 @@ module tdl_tab_hash (
     input  logic        clear,
     input  logic        in_valid,
     output logic        in_ready,
-    input  logic [31:0] data_in,
+    input  logic [12:0] data_in,
     output logic        out_valid,
     input  logic        out_ready,
     output logic [11:0] h_bf1,
@@ -28,30 +28,11 @@ module tdl_tab_hash (
     assign in_ready  = active && (!valid_q || out_ready);
     assign out_valid = active && valid_q;
 
-    // Каждый из четырёх хэшей объединяет XOR-ом выборки из собственных таблиц по байтам слова.
-    assign h_bf1_comb =
-        BF1_B0[data_in[7:0]] ^
-        BF1_B1[data_in[15:8]] ^
-        BF1_B2[data_in[23:16]] ^
-        BF1_B3[data_in[31:24]];
-
-    assign h_bf2_comb =
-        BF2_B0[data_in[7:0]] ^
-        BF2_B1[data_in[15:8]] ^
-        BF2_B2[data_in[23:16]] ^
-        BF2_B3[data_in[31:24]];
-
-    assign h_cms1_comb =
-        CMS1_B0[data_in[7:0]] ^
-        CMS1_B1[data_in[15:8]] ^
-        CMS1_B2[data_in[23:16]] ^
-        CMS1_B3[data_in[31:24]];
-
-    assign h_cms2_comb =
-        CMS2_B0[data_in[7:0]] ^
-        CMS2_B1[data_in[15:8]] ^
-        CMS2_B2[data_in[23:16]] ^
-        CMS2_B3[data_in[31:24]];
+    // Младшие 8 и старшие 5 бит измерения адресуют две таблицы каждого хеша.
+    assign h_bf1_comb  = BF1_LO[data_in[7:0]]  ^ BF1_HI[data_in[12:8]];
+    assign h_bf2_comb  = BF2_LO[data_in[7:0]]  ^ BF2_HI[data_in[12:8]];
+    assign h_cms1_comb = CMS1_LO[data_in[7:0]] ^ CMS1_HI[data_in[12:8]];
+    assign h_cms2_comb = CMS2_LO[data_in[7:0]] ^ CMS2_HI[data_in[12:8]];
 
     // Сброс сразу блокирует обмен и на фронте отменяет даже удерживаемый результат.
     always_ff @(posedge clk) begin

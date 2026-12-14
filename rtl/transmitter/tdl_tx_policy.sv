@@ -12,7 +12,7 @@ module tdl_tx_policy #(
 
     input  logic                   policy_req_valid,
     output logic                   policy_req_ready,
-    input  logic [31:0]            policy_word,
+    input  logic [12:0]            policy_word,
     input  logic                   policy_hit,
     input  logic [INDEX_WIDTH-1:0] policy_hit_key,
     input  logic [31:0]            policy_req_cfg,

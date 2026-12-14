@@ -6,12 +6,11 @@ module tdl_tinylfu_policy_test #(
     timeunit 1ns;
     timeprecision 1ps;
 
-    import tdl_tab_hash_pkg::TABLE_SEED;
-    import tdl_tab_hash_pkg::mix32;
+    import tx_hash_ref_pkg::ref_hash;
 
     localparam int INDEX_WIDTH = $clog2(DICT_SIZE);
     localparam time CLK_PERIOD = 20ns;
-    typedef logic [31:0] word_t;
+    typedef logic [12:0] word_t;
     typedef logic [INDEX_WIDTH-1:0] key_t;
     typedef struct packed {
         bit cu_disable;
@@ -78,19 +77,6 @@ module tdl_tinylfu_policy_test #(
     function automatic config_t settings(input bit cu_disable, input bit aging_disable,
                                          input bit bf_en, input int period);
         return {cu_disable, aging_disable, bf_en, 16'(period)};
-    endfunction
-
-    function automatic logic [11:0] ref_hash(input word_t word, input int hash_index);
-        word_t mixed;
-        logic [11:0] result;
-        result = '0;
-        for (int byte_index = 0; byte_index < 4; byte_index++) begin
-            mixed = mix32(TABLE_SEED ^ ((hash_index + 1) * 32'h9E37_79B9)
-                          ^ ((byte_index + 1) * 32'h85EB_CA6B)
-                          ^ ((int'(word[8*byte_index +: 8]) + 1) * 32'hC2B2_AE35));
-            result ^= mixed[11:0];
-        end
-        return result;
     endfunction
 
     function automatic decision_t predict(input word_t word, input config_t cfg);
@@ -378,11 +364,11 @@ module tdl_tinylfu_policy_test #(
 
         cfg = settings(0, 1, 0, 0);
         for (int row = 0; row < DICT_SIZE; row++)
-            transact(32'h1220_0000 + word_t'(row), cfg);
+            transact(13'h0200 + word_t'(row), cfg);
         // Find a candidate whose first CMS estimate is one, tying the resident minimum.
         found_candidate = 1'b0;
         for (int offset = 0; offset < 4096 && !found_candidate; offset++) begin
-            candidate = 32'h81b0_0000 + word_t'(offset);
+            candidate = 13'h1000 + word_t'(offset);
             expected = predict(candidate, cfg);
             found_candidate = !expected.hit && !expected.admit;
         end
@@ -403,14 +389,14 @@ module tdl_tinylfu_policy_test #(
             for (int row = 0; row < DICT_SIZE; row++)
                 repeat (15 - local_counts[row]) transact(resident[row], cfg);
             // Even a saturated CMS estimate ties the resident minimum.
-            repeat (16) transact(32'hdeaf_beef, cfg);
+            repeat (16) transact(13'h1eef, cfg);
         end
     endtask
 
     task automatic test_filter_and_aging();
         word_t word_a, word_b;
-        word_a = 32'h1234_5678;
-        word_b = 32'h9abc_def0;
+        word_a = 13'h1678;
+        word_b = 13'h1ef0;
         // Freeze BF while running CMS aging, then use the saved history to admit word_a.
         transact(word_a, settings(0, 1, 1, 0), 2, 4);
         transact(word_b, settings(1, 0, 0, 1));
@@ -479,7 +465,7 @@ module tdl_tinylfu_policy_test #(
 
     // The sample from the specification has two distinct BF RAM words.
     task automatic start_service();
-        word_t word = 32'h0000_10c8;
+        word_t word = 13'h10c8;
         config_t cfg = settings(0, 0, 1, 1);
         decision_t d = predict(word, cfg);
         request_word(word, cfg, d);
@@ -494,7 +480,7 @@ module tdl_tinylfu_policy_test #(
     endtask
 
     task automatic test_clear();
-        word_t word = 32'h0000_10c8;
+        word_t word = 13'h10c8;
         config_t cfg = settings(1, 0, 1, 1024);
         config_t no_bf = settings(1, 1, 0, 4);
         decision_t d;
@@ -569,7 +555,7 @@ module tdl_tinylfu_policy_test #(
         decision_t expected;
         word_t word;
         cfg = settings(0, 0, 1, 1);
-        word = 32'h2143_6587;
+        word = 13'h0587;
         expected = predict(word, cfg);
         request_word(word, cfg, expected);
         check_response(word, expected);
@@ -603,7 +589,7 @@ module tdl_tinylfu_policy_test #(
                 if (valid_bits[row] && $urandom_range(1, 0) == 1)
                     word = resident[row];
                 else
-                    word = 32'hbad0_0000 + word_t'($urandom_range(48, 0));
+                    word = 13'h1800 + word_t'($urandom_range(48, 0));
                 transact(word, cfg, int'($urandom_range(3, 0)), int'($urandom_range(3, 0)));
             end
         end

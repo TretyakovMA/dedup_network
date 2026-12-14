@@ -47,5 +47,6 @@ $(COMMON_PATH)/uvc/reset_uvc/reset_uvc_pkg.sv
 $(COMMON_PATH)/uvc/spi_agent/spi_agent_pkg.sv
 
 // tb
+$(COMMON_PATH)/models/tx_hash_ref_pkg.sv
 $(TB_TOP_PATH)/pkgs/tx_pkg.sv
 $(TB_TOP_PATH)/tdl_tx_top_tb.sv

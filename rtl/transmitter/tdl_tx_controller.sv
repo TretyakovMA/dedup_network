@@ -46,7 +46,7 @@ module tdl_tx_controller
     // Канал политики. Политика вызывается и при hit, чтобы обновить
     // метаданные совпавшей строки.
     output logic                    policy_req_valid,
-    output logic [31:0]             policy_word,
+    output logic [DATA_WIDTH-1:0]   policy_word,
     output logic                    policy_hit,
     output logic [INDEX_WIDTH-1:0]  policy_hit_key,
     output logic [31:0]             policy_req_cfg,
@@ -117,7 +117,7 @@ module tdl_tx_controller
     assign lookup_rsp_ready = active && (state == ST_LOOKUP_WAIT);
 
     assign policy_req_valid = active && (state == ST_POLICY_REQ);
-    assign policy_word      = 32'(word_data);
+    assign policy_word      = word_data;
     assign policy_hit       = hit_q;
     assign policy_hit_key   = hit_key_q;
     assign policy_req_cfg   = cfg_q;

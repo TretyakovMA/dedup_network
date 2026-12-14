@@ -23,7 +23,7 @@
 | `req_ready` | Выход | 1 | Политика готова принять один запрос. |
 | `req_hit` | Вход | 1 | Результат точного поиска для принятого слова. |
 | `req_hit_key` | Вход | `INDEX_WIDTH` | Ключ совпавшей валидной строки при `req_hit=1`. |
-| `req_word` | Вход | 32 | `policy_word={19'b0, sample}` от контроллера через фасад. На промахе поступает в хеш-блок. |
+| `req_word` | Вход | 13 | Измерение `policy_word[12:0]` от контроллера через фасад. На промахе поступает в хеш-блок. |
 | `req_cu_disable` | Вход | 1 | `policy_req_cfg[2]`. 1 выбирает standard update CMS. |
 | `req_aging_disable` | Вход | 1 | `policy_req_cfg[3]`. 1 отключает деление счётчиков. |
 | `req_bf_en` | Вход | 1 | `policy_req_cfg[4]`. 1 разрешает проверку, установку битов и ротацию BF. |
@@ -44,7 +44,7 @@
 
 ### Выбор действия для слова
 
-[tdl_tx_policy](tdl_tx_policy.md#интерфейс-с-backend-политиками) передаёт результат точного поиска и снимок настроек слова на `req_*`. [Контроллер](tdl_tx_controller.md) на `word_take` захватывает 13-битное измерение и `policy_cfg`. Он выдаёт снимок настроек на `policy_req_cfg` и дополняет измерение нулями до 32 бит. Для слота 2 и +25 °C `sample=0x10C8`, `req_word=0x000010C8`.
+[tdl_tx_policy](tdl_tx_policy.md#интерфейс-с-backend-политиками) передаёт результат точного поиска и снимок настроек слова на `req_*`. [Контроллер](tdl_tx_controller.md) на `word_take` захватывает 13-битное измерение и `policy_cfg`. Он выдаёт снимок настроек на `policy_req_cfg` и измерение на `policy_word`. Для слота 2 и +25 °C `sample = req_word = 0x10C8`.
 
 На фронте `req_valid && req_ready` TinyLFU сохраняет `req_cu_disable`, `req_aging_disable`, `req_bf_en` и `req_aging_period` в `cu_disable_q`, `aging_disable_q`, `bf_en_q` и `aging_period_q`. Они действуют до завершения обработки слова. Последующие изменения входов не влияют на решение CMS и набор периодических операций.
 
@@ -139,7 +139,7 @@ req_ready         = idle_ready && hash_in_ready
 
 В [tdl_tinylfu_policy.sv](../../../rtl/transmitter/tdl_tinylfu_policy.sv) вход `clear` очищает состояние политики и поступает в хеш-блок, планировщик aging, BF и CMS. Выход `mem_init_done` объединяет готовность BF и CMS. [Стенд TinyLFU](../../../dbg/tb/transmitter/block/tdl_tinylfu_policy/testbench/tdl_tinylfu_policy_tb_top.sv) проверяет очистку во всех десяти состояниях, повторный запуск инициализации и работу после неё при `DICT_SIZE=2, 5, 256`.
 
-[Фасад](tdl_tx_policy.md#текущий-rtl) передаёт `clear` в TinyLFU и выводит `mem_init_done` для подключения к автомату сброса TX. Контроллер расширяет измерение из FIFO нулями до 32 бит. В собранном TX контроллер выбирает между KEY и REFRESH_SYNC по сигналу `refresh_due`.
+[Фасад](tdl_tx_policy.md#текущий-rtl) передаёт `clear` в TinyLFU и выводит `mem_init_done` для подключения к автомату сброса TX. Хеш-блок получает все 13 бит `req_word`. В собранном TX контроллер выбирает между KEY и REFRESH_SYNC по сигналу `refresh_due`.
 
 ## Связанные документы
 

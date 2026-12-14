@@ -101,18 +101,12 @@ class tx_tinylfu_policy extends tx_dedup_policy;
         end
     endfunction
 
-    local function tx_hashes_t calc_hashes(input logic [31:0] word);
+    local function tx_hashes_t calc_hashes(input word_t word);
         tx_hashes_t hashes;
-        logic [7:0] b0, b1, b2, b3;
-
-        // Каждый хэш получается операцией XOR четырёх табличных значений, по одному на байт слова.
-        {b3, b2, b1, b0} = word;
-
-        hashes.bf1  = BF1_B0[b0] ^ BF1_B1[b1] ^ BF1_B2[b2] ^ BF1_B3[b3];
-        hashes.bf2  = BF2_B0[b0] ^ BF2_B1[b1] ^ BF2_B2[b2] ^ BF2_B3[b3];
-        hashes.cms1 = CMS1_B0[b0] ^ CMS1_B1[b1] ^ CMS1_B2[b2] ^ CMS1_B3[b3];
-        hashes.cms2 = CMS2_B0[b0] ^ CMS2_B1[b1] ^ CMS2_B2[b2] ^ CMS2_B3[b3];
-
+        hashes.bf1  = ref_hash(word, 0);
+        hashes.bf2  = ref_hash(word, 1);
+        hashes.cms1 = 8'(ref_hash(word, 2));
+        hashes.cms2 = 8'(ref_hash(word, 3));
         return hashes;
     endfunction
 endclass

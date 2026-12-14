@@ -17,7 +17,7 @@ package tx_pkg;
     import spi_agent_pkg::*;
 
     import tdl_tx_pkg::*;
-    import tdl_tab_hash_pkg::*;
+    import tx_hash_ref_pkg::ref_hash;
 
     `include "custom_report_server.sv"
 

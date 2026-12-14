@@ -79,7 +79,7 @@ flowchart TB
     FIFO <-->|"fifo_r_data 13 бит / word_take"| CTRL["tdl_tx_controller"]
     CTRL <-->|"поиск и запись 13 бит, индекс I бит"| DICT["tdl_dict_unit"]
     DICT -->|"valid_bits, dict_full, next_free_key"| POLICY["tdl_tx_policy"]
-    CTRL <-->|"policy_word 32 бита, решение, commit"| POLICY
+    CTRL <-->|"policy_word 13 бит, решение, commit"| POLICY
     CTRL -->|"hit, hit_key, снимок, commit, тип и индекс"| REF["tdl_tx_refresh"]
     REF -->|"refresh_due"| CTRL
     CTRL <-->|"24 бита / ctrl_desc_ready"| BUF["tdl_tx_frame_buffer"]
@@ -185,7 +185,7 @@ flowchart LR
 | FIFO → контроллер → FIFO и мост | Головное слово `fifo_r_data[12:0]` доступно до чтения (FWFT). На `word_take` выход `fifo_rd_en` контроллера через `fifo_r_en` одновременно поступает на `r_en` FIFO и `word_take` моста. |
 | Контроллер ↔ `tdl_dict_unit` | `lookup_word[12:0]` → `search_data`. Ответ содержит `lookup_hit` и локальный `lookup_key`. Для SYNC записывается `dict_wr_data[12:0]` по `dict_wr_key` при `use_custom_index=1`. Поиск и хранилище используют `DATA_WIDTH=13`. |
 | Словарь → `tdl_tx_policy` | Единственная маска шириной `DICT_SIZE` проходит от `tdl_dict_storage.valid_bits` через `tdl_dict_unit.valid_bits` и `dict_valid_bits` до `tdl_tx_policy.valid_bits`. Вместе с ней передаются `dict_full` и `next_free_key`. |
-| Контроллер ↔ фасад политик | **Контроллер** формирует `policy_word[31:0] = {19'b0, sample}`. Вместе с ним идут `policy_req_cfg[31:0]`, `policy_hit` и `policy_hit_key`. Фасад возвращает `policy_admit`, `policy_key` и `policy_bf_filtered`. Для слота 2 из примера TinyLFU передаёт хешу `0x000010C8`. |
+| Контроллер ↔ фасад политик | **Контроллер** передаёт измерение `policy_word[12:0] = sample[12:0]`. Вместе с ним идут `policy_req_cfg[31:0]`, `policy_hit` и `policy_hit_key`. Фасад возвращает `policy_admit`, `policy_key` и `policy_bf_filtered`. Для слота 2 из примера TinyLFU передаёт хеш-блоку `0x10C8`. |
 | Контроллер ↔ `tdl_tx_refresh` | По `hit`, `hit_key` и снимку `refresh_en`, `refresh_period[1:0]` блок выдаёт `refresh_due`. На `commit` получает `commit_type[2:0]` и `commit_key`. |
 | Контроллер → буфер → сериализатор | На обоих участках `ctrl_desc_*` и `sdr_desc_*` передаются 24 бита за один фронт. Поля `desc_type[2:0]` (`tdl_tx_pkg::frame_t`), `desc_key[7:0]` и `desc_data[12:0]` сохраняются вместе. |
 | Сериализатор ↔ `tdl_tx_crc` | `start` и `short_frame` выбирают расчёт при приёме дескриптора. `step` разрешает обработку `data_bit`. Для KEY используются младшие 6 бит `crc_value[7:0]`, для остальных кадров все 8. |
@@ -410,7 +410,7 @@ drain_done     = !controller_busy && !policy_busy && !sdr_desc_valid
 
 #### Текущий RTL
 
-У [верхнего уровня](../../../rtl/transmitter/tdl_tx_top.sv) сохранены 12 внешних выводов. В старых инстанцированиях замените `.DATA_WIDTH(32)` на `.SAMPLE_WIDTH(13)` и `.FIFO_DEPTH(...)` на `.INPUT_FIFO_DEPTH(...)` или используйте значения по умолчанию. Параметры `DICT_SIZE` и `SYS_CLK_HZ` сохранены. Контроллер расширяет 13-битное измерение нулями до 32 бит на входе политики.
+У [верхнего уровня](../../../rtl/transmitter/tdl_tx_top.sv) сохранены 12 внешних выводов. В старых инстанцированиях замените `.DATA_WIDTH(32)` на `.SAMPLE_WIDTH(13)` и `.FIFO_DEPTH(...)` на `.INPUT_FIFO_DEPTH(...)` или используйте значения по умолчанию. Параметры `DICT_SIZE` и `SYS_CLK_HZ` сохранены. От FIFO до входа хеш-блока ширина измерения составляет 13 бит.
 
 Локальный `INDEX_WIDTH=$clog2(DICT_SIZE)` задаёт ширину индекса строки. [Буфер кадров](tdl_tx_frame_buffer.md#текущий-rtl) передаёт в сериализатор 24 бита — трёхбитный тип, восьмибитный ключ и 13-битное измерение. [Сериализатор](tdl_tx_serializer.md#текущий-rtl) выдаёт KEY с CRC-6 и RAW, SYNC, REFRESH_SYNC с CRC-8.
 
