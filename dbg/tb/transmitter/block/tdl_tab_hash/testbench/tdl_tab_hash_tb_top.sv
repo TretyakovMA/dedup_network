@@ -3,6 +3,7 @@
 module tdl_tab_hash_tb_top;
     logic clk;
     logic rst_n;
+    logic clear;
     logic in_valid;
     logic in_ready;
     logic [31:0] data_in;
@@ -209,75 +210,123 @@ module tdl_tab_hash_tb_top;
         forever #5 clk = ~clk;
     end
 
-    task automatic check_hashes(
-        input logic [11:0] expected_bf1,
-        input logic [11:0] expected_bf2,
-        input logic [7:0] expected_cms1,
-        input logic [7:0] expected_cms2
-    );
-        if ({h_bf1, h_bf2, h_cms1, h_cms2} !==
-            {expected_bf1, expected_bf2, expected_cms1, expected_cms2}) begin
-            $fatal(1, "Unexpected hashes: %h %h %h %h",
-                   h_bf1, h_bf2, h_cms1, h_cms2);
+    typedef logic [39:0] hashes_t;
+    bit expected_valid;
+    hashes_t expected_hashes;
+
+    // Regenerate each entry from its coordinates without reading the DUT's ROMs.
+    function automatic hashes_t reference_hashes(input logic [31:0] word);
+        logic [31:0] value, result[4];
+        foreach (result[h]) begin
+            result[h] = '0;
+            for (int b = 0; b < 4; b++) begin
+                value = tdl_tab_hash_pkg::TABLE_SEED
+                      ^ ((h + 1) * 32'h9E37_79B9)
+                      ^ ((b + 1) * 32'h85EB_CA6B)
+                      ^ ((int'(word[8*b +: 8]) + 1) * 32'hC2B2_AE35);
+                result[h] ^= tdl_tab_hash_pkg::mix32(value);
+            end
         end
+        return {result[0][11:0], result[1][11:0], result[2][7:0], result[3][7:0]};
+    endfunction
+
+    task automatic check_hashes(input hashes_t expected);
+        if ({h_bf1, h_bf2, h_cms1, h_cms2} !== expected)
+            $fatal(1, "At %t hashes=%h expected=%h", $time, {h_bf1, h_bf2, h_cms1, h_cms2}, expected);
+    endtask
+
+    // Check both sides of the edge: handshakes are masked immediately, storage clears on clk.
+    task automatic cycle(input bit send, input logic [31:0] word, input bit ready,
+                         input bit flush = 0, input bit reset = 0);
+        bit active, can_accept;
+        @(negedge clk);
+        rst_n     = !reset;
+        clear     = flush;
+        in_valid  = send;
+        data_in   = word;
+        out_ready = ready;
+        active = !reset && !flush;
+        can_accept = active && (!expected_valid || ready);
+        #1;
+        if ({in_ready, out_valid} !== {can_accept, active && expected_valid})
+            $fatal(1, "At %t word=%h reset=%b clear=%b ready/valid=%b expected=%b",
+                   $time, word, reset, flush, {in_ready, out_valid}, {can_accept, active && expected_valid});
+        if (expected_valid)
+            check_hashes(expected_hashes);
+
+        @(posedge clk);
+        if (!active) begin
+            expected_valid = 0;
+            expected_hashes = '0;
+        end else begin
+            if (ready)
+                expected_valid = 0;
+            if (send && can_accept) begin
+                expected_valid = 1;
+                expected_hashes = reference_hashes(word);
+            end
+        end
+        #1;
+        if (out_valid !== expected_valid)
+            $fatal(1, "At %t word=%h out_valid=%b expected=%b", $time, word, out_valid, expected_valid);
+        if (expected_valid || !active)
+            check_hashes(expected_hashes);
+    endtask
+
+    task automatic test_handshake();
+        // Clear an occupied register by hardware reset before the pending transfer.
+        cycle(1, 32'h1234_5678, 0);
+        check_hashes(40'h164_693_8B_71);
+        cycle(0, '1, 0);
+        cycle(1, '1, 1, 0, 1);
+        cycle(0, '0, 1);
+
+        // T0..T4 from the specification: two stalls, replacement, then drain.
+        cycle(1, 32'h0000_10C8, 1);
+        check_hashes(40'h2B6_DE3_E4_64);
+        repeat (2) cycle(1, '0, 0);
+        cycle(1, '0, 1);
+        check_hashes(40'hDE8_36E_A0_AF);
+        cycle(0, '0, 1);
+
+        // Cancel at T1 with the consumer stalled, then at T3 with both parties ready.
+        cycle(1, 32'h0000_10C8, 1);
+        cycle(1, '0, 0, 1);
+        cycle(0, '0, 0);
+        cycle(1, 32'h0000_10C8, 1);
+        repeat (2) cycle(1, '0, 0);
+        cycle(1, '0, 1, 1);
+        cycle(0, '0, 1);
+
+        // An empty register must also reject input during clear or overlapping resets.
+        cycle(1, '1, 1, 1);
+        cycle(1, '1, 1, 1, 1);
+        cycle(1, 32'h0000_1FFF, 0);
+        check_hashes(40'h6F8_823_AB_23);
+        cycle(0, '0, 1);
     endtask
 
     initial begin
         rst_n = 1'b0;
+        clear = 1'b0;
         in_valid = 1'b0;
         data_in = '0;
         out_ready = 1'b0;
 
         repeat (2) @(posedge clk);
         #1;
-        if (out_valid !== 1'b0 || in_ready !== 1'b0)
-            $fatal(1, "Reset did not clear valid or gate ready");
+        if ({out_valid, in_ready} !== 2'b00)
+            $fatal(1, "Reset did not block both channels");
+        check_hashes('0);
+        if (tdl_tab_hash_pkg::TABLE_VERSION != 2 || tdl_tab_hash_pkg::TABLE_SEED !== 32'h5444_4C06)
+            $fatal(1, "Unexpected TinyLFU hash table version or seed");
+        test_handshake();
 
-        @(negedge clk);
-        rst_n = 1'b1;
-        #1;
-        if (in_ready !== 1'b1)
-            $fatal(1, "Idle hash module was not ready");
-
-        in_valid = 1'b1;
-        data_in = 32'h1234_5678;
-        @(posedge clk);
-        #1;
-        if (out_valid !== 1'b1)
-            $fatal(1, "Hash result was not registered");
-        check_hashes(12'h164, 12'h693, 8'h8B, 8'h71);
-
-        @(negedge clk);
-        in_valid = 1'b0;
-        data_in = 32'hFFFF_FFFF;
-        #1;
-        if (in_ready !== 1'b0)
-            $fatal(1, "Ready was not deasserted while output was stalled");
-        @(posedge clk);
-        #1;
-        if (out_valid !== 1'b1)
-            $fatal(1, "Output valid was lost during stall");
-        check_hashes(12'h164, 12'h693, 8'h8B, 8'h71);
-
-        @(negedge clk);
-        out_ready = 1'b1;
-        in_valid = 1'b1;
-        data_in = 32'h0000_0000;
-        #1;
-        if (in_ready !== 1'b1)
-            $fatal(1, "Ready was not asserted for simultaneous transfer");
-        @(posedge clk);
-        #1;
-        if (out_valid !== 1'b1)
-            $fatal(1, "Back-to-back transfer introduced a bubble");
-        check_hashes(12'hDE8, 12'h36E, 8'hA0, 8'hAF);
-
-        @(negedge clk);
-        in_valid = 1'b0;
-        @(posedge clk);
-        #1;
-        if (out_valid !== 1'b0)
-            $fatal(1, "Output valid was not cleared after transfer");
+        // All four slots and all 11-bit temperature codes, including negative values.
+        for (int sample = 0; sample < 8192; sample++)
+            cycle(1, {19'b0, 13'(sample)}, 1);
+        cycle(0, '0, 1);
+        $display("PASS: reset, clear, backpressure and all 8192 zero-extended TX samples");
 
         if ($value$plusargs("HASH_SEED=%h", quality_seed)) begin
             if (quality_seed == 0) $fatal(1, "HASH_SEED must be nonzero for xorshift32");

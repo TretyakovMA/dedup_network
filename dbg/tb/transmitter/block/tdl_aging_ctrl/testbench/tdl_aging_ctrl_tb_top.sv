@@ -8,6 +8,7 @@ module tdl_aging_ctrl_tb_top;
 
     logic clk = 1'b0;
     logic rst_n = 1'b0;
+    logic clear = 1'b0;
     logic word_commit, aging_disable, bf_en, word_updates_done;
     logic [15:0] aging_period;
     logic cms_aging_req, local_aging_req, bf_rotate_req;
@@ -22,6 +23,7 @@ module tdl_aging_ctrl_tb_top;
     tdl_aging_ctrl dut (
         .clk              (clk),
         .rst_n            (rst_n),
+        .clear            (clear),
         .word_commit      (word_commit),
         .aging_period     (aging_period),
         .aging_disable    (aging_disable),
@@ -85,16 +87,13 @@ module tdl_aging_ctrl_tb_top;
         output ops_t expected_operations
     );
         expected_operations = '0;
-        if (period != model_period || period == 0 || (disable_aging && !enable_bf))
+        if (period != model_period)
             model_words = 0;
         model_period = period;
-        if (period > 0 && (!disable_aging || enable_bf)) begin
-            model_words++;
-            if (model_words == period) begin
-                model_words = 0;
-                expected_operations[2:1] = disable_aging ? 2'b00 : 2'b11;
-                expected_operations[0]   = enable_bf;
-            end
+        if (period > 0) begin
+            model_words = (model_words + 1) % period;
+            if (model_words == 0)
+                expected_operations = {!disable_aging, !disable_aging, enable_bf};
         end
 
         @(negedge clk);
@@ -111,6 +110,9 @@ module tdl_aging_ctrl_tb_top;
         bf_en             = !enable_bf;
         checked_commits++;
         check_outputs(expected_operations != '0, '0, 0, "commit");
+        if (dut.words_in_period !== 16'(model_words))
+            $fatal(1, "Commit %0d, N=%0d: count=%0d expected=%0d",
+                   checked_commits, period, dut.words_in_period, model_words);
     endtask
 
     task automatic issue_operations(input ops_t operations, input int update_delay);
@@ -173,7 +175,9 @@ module tdl_aging_ctrl_tb_top;
     endtask
 
     task automatic test_periods();
+        transact(2, 1, 0);
         repeat (4) transact(0, 0, 1);
+        repeat (2) transact(2, 0, 1);
         repeat (3) transact(1, 0, 1);
 
         // Change N in both directions before the current interval expires.
@@ -195,11 +199,76 @@ module tdl_aging_ctrl_tb_top;
         transact(1, 0, 1, 2, 3, 3, 3);
         transact(1, 0, 1, 2, 1, 2, 6);
 
-        // No enabled operation discards a partial interval.
-        transact(2, 0, 1);
+        // Section 8.3.4: re-enable BF on word 4 or 5. Only the boundary mask matters.
+        for (int first_bf = 4; first_bf <= 5; first_bf++) begin
+            for (int i = 1; i <= 8; i++) begin
+                int before_word;
+                bit expect_rotation;
+                before_word = checked_services;
+                expect_rotation = (i == 4 && first_bf == 4) || i == 8;
+                transact(4, i >= 3, i <= 2 || i >= first_bf);
+                if (checked_services != before_word + int'(expect_rotation))
+                    $fatal(1, "BF enabled on word %0d: wrong rotation at word %0d", first_bf, i);
+            end
+        end
+    endtask
+
+    task automatic clear_dut(input string phase);
+        @(negedge clk);
+        clear             = 1'b1;
+        word_commit       = 1'b1;
+        aging_period      = 16'd1;
+        aging_disable     = 1'b0;
+        bf_en             = 1'b1;
+        word_updates_done = 1'b1;
+        {cms_aging_done, local_aging_done, bf_rotate_done} = '1;
+        #1ns;
+        check_outputs(0, '0, 0, phase);
+        tick();
+        model_period = 0;
+        model_words  = 0;
+        if ({dut.previous_period, dut.words_in_period, dut.pending_ops} !== '0)
+            $fatal(1, "%s: interval or pending operations retained after clear", phase);
+        @(negedge clk);
+        clear             = 1'b0;
+        word_commit       = 1'b0;
+        word_updates_done = 1'b0;
+        {cms_aging_done, local_aging_done, bf_rotate_done} = '0;
+        #1ns;
+        check_outputs(0, '0, 0, phase);
+        tick();
+        check_outputs(0, '0, 0, phase);
+    endtask
+
+    task automatic test_clear();
+        ops_t operations;
         transact(2, 1, 0);
-        transact(2, 0, 1);
-        transact(2, 1, 1);
+        clear_dut("clear partial interval");
+        repeat (2) transact(2, 0, 1);
+
+        commit_word(1, 0, 1, operations);
+        clear_dut("clear while waiting for writes");
+
+        commit_word(1, 0, 1, operations);
+        word_updates_done = 1'b1;
+        tick();
+        check_outputs(1, '1, 0, "requests before clear");
+        clear_dut("clear on request acceptance");
+
+        commit_word(1, 0, 1, operations);
+        issue_operations(operations, 0);
+        {local_aging_done, bf_rotate_done} = 2'b11;
+        tick();
+        check_outputs(1, '0, 0, "waiting for CMS");
+        clear_dut("clear coincident with last acknowledgement");
+
+        commit_word(1, 1, 1, operations);
+        issue_operations(operations, 0);
+        bf_rotate_done = 1'b1;
+        tick();
+        check_outputs(0, '0, 1, "completion before clear");
+        clear_dut("clear during aging_done");
+        transact(1, 0, 1);
     endtask
 
     task automatic test_reset_in_flight();
@@ -225,12 +294,13 @@ module tdl_aging_ctrl_tb_top;
         bit disable_aging, enable_bf;
         repeat (60) begin
             period        = int'($urandom_range(8, 0));
-            disable_aging = bit'($urandom_range(1, 0));
-            enable_bf     = bit'($urandom_range(1, 0));
-            repeat (23)
+            repeat (23) begin
+                disable_aging = bit'($urandom_range(1, 0));
+                enable_bf     = bit'($urandom_range(1, 0));
                 transact(period, disable_aging, enable_bf, int'($urandom_range(4, 0)),
                          int'($urandom_range(7, 1)), int'($urandom_range(7, 1)),
                          int'($urandom_range(7, 1)));
+            end
         end
     endtask
 
@@ -238,6 +308,7 @@ module tdl_aging_ctrl_tb_top;
         reset_dut();
         test_periods();
         test_enable_modes();
+        test_clear();
         test_reset_in_flight();
         test_random_intervals();
         test_passed = 1'b1;

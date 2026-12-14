@@ -16,6 +16,7 @@ module spi_tx_regs_wrapper_tb_top;
 
     spi_interface spi_if(clk_if.clk, rst_if.rst);
     logic spi_addr_err_event;
+    logic soft_req, clr_counters_cmd, force_req;
     spi_irq_check_if irq_if(clk_if.clk, rst_if.rst, spi_if.spi_irq);
     bit test_passed = 0;
 
@@ -28,6 +29,9 @@ module spi_tx_regs_wrapper_tb_top;
         .spi_miso(spi_if.miso),
         .spi_irq (spi_if.spi_irq),
         .spi_addr_err_event(spi_addr_err_event),
+        .soft_req(soft_req),
+        .clr_counters_cmd(clr_counters_cmd),
+        .force_req(force_req),
         .hwif_in (hwif_in),
         .hwif_out(hwif_out)
     );
@@ -35,6 +39,18 @@ module spi_tx_regs_wrapper_tb_top;
     always_comb begin
         hwif_in = '{default: '0};
         hwif_in.INT_STATUS_REG.spi_addr_err.hwset = spi_addr_err_event;
+    end
+
+    // Сверяем команды на фронте записи CSR, включая доступы к другим адресам.
+    always @(posedge clk_if.clk) begin
+        logic [2:0] expected;
+        expected = '0;
+        if (rst_if.rst && dut.bus_req && dut.bus_req_is_wr && dut.bus_addr == 6'h05 &&
+            dut.cpuif_wr_ack && !dut.cpuif_req_stall_wr && !dut.cpuif_wr_err)
+            expected = dut.bus_wr_data[2:0];
+        if ({force_req, clr_counters_cmd, soft_req} !== expected)
+            `uvm_error("SPI_CMD", $sformatf("Expected CMD_REG pulses %b, got %b", expected,
+                       {force_req, clr_counters_cmd, soft_req}))
     end
 
     always @(posedge clk_if.clk) begin

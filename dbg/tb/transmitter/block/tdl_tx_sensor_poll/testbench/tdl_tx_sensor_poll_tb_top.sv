@@ -7,7 +7,7 @@ module tdl_tx_sensor_poll_tb_top;
     localparam int POLL_UNIT_CYCLES = 4;
 
     logic clk = 1'b0, rst_n = 1'b0;
-    logic i2c_en, poll_en;
+    logic block_new, i2c_en, poll_en;
     logic [3:0] sensor_en;
     logic [3:0][6:0] sensor_addr;
     logic [7:0] poll_period;
@@ -17,7 +17,7 @@ module tdl_tx_sensor_poll_tb_top;
     logic result_valid, result_ready;
     logic [15:0] result_data;
     logic result_nack, result_timeout, result_bus_err;
-    logic sample_valid, sample_ready, fifo_ready;
+    logic sample_valid, sample_ready, fifo_ready, fifo_full;
     logic [1:0] sample_slot;
     logic [15:0] sample_raw;
     logic poll_busy, poll_paused;
@@ -39,9 +39,22 @@ module tdl_tx_sensor_poll_tb_top;
             $fatal(1, "%0t: %s", $time, message);
     endtask
 
+    always @(posedge clk) begin
+        if (rst_n && block_new) begin
+            check(!req_valid && !sample_valid && !poll_paused, "block_new left a request, sample or pause");
+            check(result_ready == poll_busy, "blocked poll must drain exactly the outstanding read");
+        end
+    end
+
+    task automatic set_fifo_full(input bit full);
+        fifo_full = full;
+        fifo_ready = !full;
+    endtask
+
     task automatic reset_dut();
         @(negedge clk);
         rst_n = 1'b0;
+        block_new = 1'b0;
         i2c_en = 1'b1;
         poll_en = 1'b1;
         sensor_en = '0;
@@ -51,7 +64,7 @@ module tdl_tx_sensor_poll_tb_top;
         req_ready = 1'b1;
         {result_valid, result_data, result_nack, result_timeout, result_bus_err} = '0;
         sample_ready = 1'b1;
-        fifo_ready = 1'b1;
+        set_fifo_full(0);
         #1ns;
         check({req_valid, result_ready, sample_valid, poll_busy, poll_paused,
                nack_event, timeout_event} == '0, "reset left active outputs");
@@ -64,6 +77,8 @@ module tdl_tx_sensor_poll_tb_top;
         poll_period_write = 1'b1;
         @(posedge clk);
         check(!req_valid, "poll issued on the CSR write edge");
+        if (sample_ready)
+            check(!poll_paused, "period write was counted as a FIFO pause");
         #1ns;
         poll_period = value;
         @(negedge clk);
@@ -100,10 +115,10 @@ module tdl_tx_sensor_poll_tb_top;
         slot_bit = 4'b0001 << slot;
         #1ns;
         check(result_ready && poll_busy, "pending result was not accepted");
-        if (errors == '0)
+        if (errors == '0 && !block_new)
             check(sample_valid && sample_slot == slot && sample_raw == raw, "incorrect sample");
         else
-            check(!sample_valid, "an error produced a sample");
+            check(!sample_valid, "a blocked or failed read produced a sample");
         check(nack_event == (errors[2] ? slot_bit : 4'd0) &&
               timeout_event == (errors[1] ? slot_bit : 4'd0), "error mask did not match the saved slot");
         @(posedge clk);
@@ -207,18 +222,18 @@ module tdl_tx_sensor_poll_tb_top;
     task automatic test_fifo_backpressure();
         reset_dut();
         sensor_en = 4'b0100;
-        fifo_ready = 1'b0;
+        set_fifo_full(1);
         #1ns;
         check(!poll_paused, "reported a FIFO pause during the startup delay");
         expect_no_request(STARTUP_CYCLES + 3, "request started with FIFO full");
         check(poll_paused && !poll_busy, "due slot did not report FIFO pause");
 
         @(negedge clk);
-        fifo_ready = 1'b1;
+        set_fifo_full(0);
         expect_request(2);
         @(negedge clk);
         poll_en = 1'b0;
-        fifo_ready = 1'b0;
+        set_fifo_full(1);
         #1ns;
         check(poll_busy && !poll_paused, "active read without a pending word reported FIFO pause");
         finish_read(2, 16'h1955); // Свободный упаковщик принимает результат при полном FIFO.
@@ -226,7 +241,7 @@ module tdl_tx_sensor_poll_tb_top;
         sample_ready = 1'b0; // Модель упаковщика хранит только что принятое слово.
         #1ns;
         check(!poll_busy && poll_paused, "queued word at full FIFO must be visible with polling disabled");
-        fifo_ready = 1'b1;
+        set_fifo_full(0);
         poll_en = 1'b1;
         expect_no_request(3, "request started while the packer still held a word");
         check(!poll_paused, "a ready FIFO should clear the pause flag");
@@ -237,6 +252,116 @@ module tdl_tx_sensor_poll_tb_top;
         finish_read(2, 16'h1955);
         poll_en = 1'b0;
         $display("PASS FIFO and packer backpressure, including a queued word after POLL_EN clears");
+    endtask
+
+    task automatic test_pause_causes();
+        reset_dut();
+        sensor_en = 4'b0010;
+        fifo_ready = 0; // Admission closed without physical fullness.
+        expect_no_request(STARTUP_CYCLES + 1, "request without FIFO readiness");
+        check(!poll_paused, "FIFO not ready was mistaken for full");
+        @(negedge clk);
+        sample_ready = 0;
+        #1ns;
+        check(!poll_paused, "packer alone caused a FIFO pause");
+        set_fifo_full(1);
+        sample_ready = 1;
+        req_ready = 0;
+        #1ns;
+        check(poll_paused, "reader readiness hid a due slot at full FIFO");
+
+        write_poll_period(8'd7);
+        repeat (4) begin
+            @(posedge clk);
+            check(!poll_paused, "paused during period recalculation");
+        end
+        @(negedge clk);
+        write_poll_period(8'd3); // Restart partway through the old calculation.
+        repeat (9) begin
+            @(posedge clk);
+            check(!poll_paused && !req_valid, "slot due before load and eight shifts completed");
+        end
+        #1ns;
+        check(poll_paused, "slot still hidden after recalculation");
+        @(negedge clk);
+        write_poll_period(0);
+        @(posedge clk);
+        check(!poll_paused, "paused on the zero-period load edge");
+        #1ns;
+        check(poll_paused, "zero period required extra shifts");
+        poll_en = 0;
+        #1ns;
+        check(!poll_paused, "full FIFO alone caused a pause while polling was off");
+        $display("PASS FIFO fullness, reader readiness and pause timing during period writes");
+    endtask
+
+    task automatic test_blocked_start();
+        int reset_edge;
+        reset_dut();
+        reset_edge = edge_count;
+        sensor_en = 4'b0101;
+        block_new = 1;
+        expect_no_request(3, "started during blocked startup");
+        @(negedge clk);
+        block_new = 0;
+        expect_request(0);
+        check(request_edge == reset_edge + STARTUP_CYCLES + 1, "block_new changed startup duration");
+        finish_read(0, 16'h1900);
+
+        // All launch inputs remain ready on the command edge, including fifo_ready.
+        block_new = 1;
+        expect_no_request(3, "command failed to stop a due request");
+        check(!poll_busy, "command started a read");
+        @(negedge clk);
+        block_new = 0;
+        #1ns;
+        check(req_valid && req_addr == sensor_addr[2], "blocked command changed the next slot");
+        expect_request(2);
+        finish_read(2, 16'h191f);
+        $display("PASS command priority, uninterrupted startup and round-robin position");
+    endtask
+
+    task automatic test_blocked_result(input logic [2:0] errors, input bit late_response,
+                                       input bit packer_free = 0);
+        int start_edge;
+        reset_dut();
+        sensor_en = 4'b0100;
+        poll_period = 6;
+        expect_request(2);
+        start_edge = request_edge;
+        @(negedge clk);
+        set_fifo_full(!packer_free);
+        sample_ready = packer_free;
+        if (late_response) begin
+            block_new = 1;
+            poll_en = 0;
+            repeat (4) begin
+                @(posedge clk);
+                check(poll_busy && sample_slot == 2 && {nack_event, timeout_event} == '0,
+                      "blocked read lost its slot or finished without a response");
+            end
+        end
+        drive_result(16'hffe0, errors);
+        if (!late_response && errors == 0 && !packer_free) begin
+            // A successful response is already waiting when the command arrives.
+            @(posedge clk);
+            check(sample_valid && !result_ready && poll_paused, "response was not held before command");
+            @(negedge clk);
+        end
+        block_new = 1;
+        poll_en = 0;
+        accept_result(2, 16'hffe0, errors);
+        expect_no_request(2, "unexpected restart during reset");
+        @(negedge clk);
+        block_new = 0;
+        set_fifo_full(0);
+        sample_ready = 1;
+        expect_no_request(2, "reset restarted disabled polling");
+        @(negedge clk);
+        poll_en = 1;
+        expect_request(2);
+        check(request_edge == start_edge + 6 * POLL_UNIT_CYCLES, "blocked read changed the slot deadline");
+        finish_read(2, 16'h1900);
     endtask
 
     task automatic test_stalled_success();
@@ -276,14 +401,14 @@ module tdl_tx_sensor_poll_tb_top;
             poll_en = 1'b1;
             sensor_en = 4'b0001 << slot;
             sample_ready = 1'b1;
-            fifo_ready = 1'b1;
+            set_fifo_full(0);
             expect_request(2'(slot));
 
             @(negedge clk);
             poll_en = 1'b0;
             sensor_en = '0;
             sample_ready = 1'b0;
-            fifo_ready = 1'b0;
+            set_fifo_full(1);
             case (slot)
                 0: errors = 3'b100;
                 1: errors = 3'b010;
@@ -307,13 +432,13 @@ module tdl_tx_sensor_poll_tb_top;
         finish_read(0, 16'h1200);
         expect_no_request(25, "disabled poll ran while the interval counted down");
         @(negedge clk);
-        fifo_ready = 1'b0;
+        set_fifo_full(1);
         poll_en = 1'b1;
         expect_no_request(25, "request appeared during the long FIFO pause");
         check(poll_paused, "long pause hid slots with an expired interval");
 
         @(negedge clk);
-        fifo_ready = 1'b1;
+        set_fifo_full(0);
         expect_request(2);
         resumed_edge = request_edge;
         finish_read(2, 16'h1200);
@@ -335,6 +460,15 @@ module tdl_tx_sensor_poll_tb_top;
         test_round_robin();
         test_intervals();
         test_fifo_backpressure();
+        test_pause_causes();
+        test_blocked_start();
+        // A successful result and the reset command coincide with a free data path.
+        test_blocked_result(3'b000, 0, 1);
+        for (int errors = 0; errors < 8; errors++) begin
+            test_blocked_result(3'(errors), 0);
+            test_blocked_result(3'(errors), 1);
+        end
+        $display("PASS blocked and late responses, all error combinations and preserved deadlines");
         test_stalled_success();
         test_errors();
         test_long_pause_and_reset();

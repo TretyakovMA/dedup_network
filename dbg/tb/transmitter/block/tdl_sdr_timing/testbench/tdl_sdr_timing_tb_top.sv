@@ -8,6 +8,7 @@ module tdl_sdr_timing_tb_top;
 
     logic clk;
     logic rst_n;
+    logic clear;
     logic timing_active;
     logic [15:0] timing_div;
     logic allow_rise;
@@ -22,6 +23,7 @@ module tdl_sdr_timing_tb_top;
     tdl_sdr_timing dut (
         .clk           (clk),
         .rst_n         (rst_n),
+        .clear         (clear),
         .timing_active (timing_active),
         .timing_div    (timing_div),
         .allow_rise    (allow_rise),
@@ -102,6 +104,7 @@ module tdl_sdr_timing_tb_top;
         int i;
 
         rst_n = 1'b0;
+        clear = 1'b0;
         timing_active = 1'b0;
         timing_div = 16'd0;
         allow_rise = 1'b0;
@@ -133,6 +136,11 @@ module tdl_sdr_timing_tb_top;
         timing_div = 16'd1;
         timing_active = 1'b1;
         allow_rise = 1'b1;
+        // Clear on the would-be rising edge suppresses the event and restarts the phase.
+        tick(1'b0, 1'b0, 1'b0);
+        clear = 1'b1;
+        tick(1'b0, 1'b0, 1'b0);
+        clear = 1'b0;
         tick(1'b0, 1'b0, 1'b0);
         tick(1'b1, 1'b1, 1'b0);
         tick(1'b1, 1'b0, 1'b0);

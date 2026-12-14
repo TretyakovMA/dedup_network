@@ -1,272 +1,275 @@
-`timescale 1ns/1ns
-`define GREEN_STR(str) ($sformatf("\033[32m%s\033[0m", str))
-`define RED_STR(str) ($sformatf("\033[31;1m%s\033[0m", str))
-
-module tdl_tx_frame_buffer_tb_top;
+module tdl_tx_frame_buffer_test #(
+    parameter int DICT_SIZE = 256
+) (
+    output bit done
+);
+    timeunit 1ns;
+    timeprecision 1ps;
 
     import tdl_tx_pkg::*;
+    localparam time CLK_PERIOD = 20ns;
+    localparam logic [7:0] LAST_KEY = 8'(DICT_SIZE - 1);
 
-    localparam int CLK_PERIOD = 20;
-
+    // Дескриптор {тип, ключ, измерение} сравнивается как единое слово.
     typedef struct packed {
-        logic [1:0]  desc_type;
-        logic [7:0]  desc_key;
-        logic [31:0] desc_data;
+        frame_t      kind;
+        logic [7:0]  key;
+        logic [12:0] sample;
     } descriptor_t;
 
-    logic clk;
-    logic rst_n;
+    localparam frame_t FRAME_KINDS[4] = '{FRAME_RAW, FRAME_KEY, FRAME_SYNC, FRAME_REFRESH_SYNC};
+    localparam descriptor_t EMPTY_DESC = '{FRAME_RAW, 8'h00, 13'h0000};
 
-    logic        s_desc_valid;
-    logic        s_desc_ready;
-    logic [1:0]  s_desc_type;
-    logic [7:0]  s_desc_key;
-    logic [31:0] s_desc_data;
+    localparam descriptor_t SYNC_DESC = '{FRAME_SYNC, 8'h00, 13'h10c8};
+    localparam descriptor_t KEY_DESC  = '{FRAME_KEY, 8'h00, 13'h0000};
+    localparam descriptor_t REF_DESC  = '{FRAME_REFRESH_SYNC, 8'h00, 13'h10c8};
+    localparam descriptor_t LAST_DESC = '{FRAME_REFRESH_SYNC, LAST_KEY, 13'h1fff};
 
-    logic        m_desc_valid;
-    logic        m_desc_ready;
-    logic [1:0]  m_desc_type;
-    logic [7:0]  m_desc_key;
-    logic [31:0] m_desc_data;
-
+    bit clk, rst_n;
+    bit soft_req, force_req, sdr_clk, sink_ready;
+    bit local_clear, local_cancel;
+    logic drain_en, cancel_tx, datapath_clear, reset_done;
+    logic s_desc_valid, s_desc_ready, m_desc_valid;
+    descriptor_t src, dst;
     descriptor_t expected_queue[$];
-    descriptor_t expected_desc;
-    int error_count = 0;
-    int push_count = 0;
-    int pop_count = 0;
+    int pushes, pops, discarded, replacements;
+    bit pushed, popped;
 
-    tdl_tx_frame_buffer #(
-        .DATA_WIDTH(32),
-        .DICT_SIZE (256)
-    ) dut (
-        .clk          (clk),
-        .rst_n        (rst_n),
-        .s_desc_valid (s_desc_valid),
-        .s_desc_ready (s_desc_ready),
-        .s_desc_type  (s_desc_type),
-        .s_desc_key   (s_desc_key),
-        .s_desc_data  (s_desc_data),
-        .m_desc_valid (m_desc_valid),
-        .m_desc_ready (m_desc_ready),
-        .m_desc_type  (m_desc_type),
-        .m_desc_key   (m_desc_key),
-        .m_desc_data  (m_desc_data)
+    // Локальные воздействия проверяют входы по отдельности. В сценариях
+    // FORCE готовность сериализатора снимается по cancel_tx на фронте команды.
+    wire clear = local_clear || datapath_clear;
+    wire cancel = local_cancel || cancel_tx;
+    wire m_desc_ready = sink_ready && !cancel_tx;
+    always #(CLK_PERIOD / 2) clk = !clk;
+
+    tdl_tx_reset_ctrl reset_ctrl (
+        .clk(clk), .rst_n(rst_n), .soft_req(soft_req), .force_req(force_req),
+        .controller_busy(1'b0), .policy_busy(1'b0), .sdr_desc_valid(m_desc_valid),
+        .serializer_busy(sdr_clk), .sdr_clk(sdr_clk), .i2c_busy(1'b0), .mem_init_done(1'b1),
+        .block_new(), .drain_en(drain_en), .force_accept(), .cancel_tx(cancel_tx),
+        .datapath_clear(datapath_clear), .reset_done(reset_done)
     );
 
-    initial begin
-        clk = 1'b0;
-        forever #(CLK_PERIOD / 2) clk = ~clk;
-    end
+    tdl_tx_frame_buffer #(.DICT_SIZE(DICT_SIZE)) dut (
+        .clk(clk), .rst_n(rst_n), .cancel_tx(cancel), .clear(clear),
+        .s_desc_valid(s_desc_valid), .s_desc_ready(s_desc_ready),
+        .s_desc_type(src.kind), .s_desc_key(src.key), .s_desc_data(src.sample),
+        .m_desc_valid(m_desc_valid), .m_desc_ready(m_desc_ready),
+        .m_desc_type(dst.kind), .m_desc_key(dst.key), .m_desc_data(dst.sample)
+    );
 
-    task automatic check_condition(input logic condition, input string message);
-        if (condition !== 1'b1) begin
-            $error("Time %0t: %s", $time, message);
-            error_count = error_count + 1;
+    task automatic check_outputs();
+        bit full;
+        full = expected_queue.size() == 1;
+        if (m_desc_valid !== (rst_n && !clear && full) ||
+            s_desc_ready !== (rst_n && !clear && !cancel && (!full || m_desc_ready)))
+            $fatal(1, "N=%0d t=%t full=%b cancel=%b clear=%b ready/valid=%b/%b",
+                   DICT_SIZE, $time, full, cancel, clear, s_desc_ready, m_desc_valid);
+        if (full) begin
+            descriptor_t expected;
+            expected = expected_queue[0];
+            if (dst !== expected)
+                $fatal(1, "N=%0d descriptor %h expected %h", DICT_SIZE, dst, expected);
         end
+        if (expected_queue.size() > 1 || pushes - pops - discarded != expected_queue.size())
+            $fatal(1, "N=%0d descriptor accounting mismatch", DICT_SIZE);
     endtask
 
-    always @(posedge clk) begin
-        if (!rst_n) begin
-            expected_queue.delete();
-            push_count = 0;
-            pop_count = 0;
-        end
-        else begin
-            check_condition(m_desc_valid === (expected_queue.size() != 0),
-                            "m_desc_valid did not match the reference queue");
-            check_condition(s_desc_ready ===
-                            ((expected_queue.size() == 0) || m_desc_ready),
-                            "s_desc_ready did not match buffer occupancy");
+    task automatic discard_pending();
+        discarded += expected_queue.size();
+        expected_queue.delete();
+    endtask
 
-            if (expected_queue.size() != 0) begin
-                expected_desc = expected_queue[0];
-                check_condition(m_desc_type === expected_desc.desc_type,
-                                "output descriptor type mismatch");
-                check_condition(m_desc_key === expected_desc.desc_key,
-                                "output descriptor key mismatch");
-                check_condition(m_desc_data === expected_desc.desc_data,
-                                "output descriptor data mismatch");
-            end
+    task automatic reset_buffer();
+        @(negedge clk);
+        rst_n = 0;
+        {soft_req, force_req, local_clear, local_cancel, sdr_clk} = '0;
+        s_desc_valid = 1;
+        src = LAST_DESC;
+        sink_ready = 1;
+        discard_pending();
+        #1ns;
+        check_outputs();
+        if (dst !== EMPTY_DESC) $fatal(1, "Asynchronous reset did not clear payload");
+        @(posedge clk);
+        #1ns;
+        check_outputs();
+        s_desc_valid = 0;
+        rst_n = 1;
+        #1ns;
+        check_outputs();
+    endtask
 
-            if (m_desc_valid && m_desc_ready) begin
-                check_condition(expected_queue.size() != 0,
-                                "pop occurred while the reference queue was empty");
-                if (expected_queue.size() != 0)
-                    void'(expected_queue.pop_front());
-                pop_count = pop_count + 1;
-            end
-
-            if (s_desc_valid && s_desc_ready) begin
-                expected_desc.desc_type = s_desc_type;
-                expected_desc.desc_key  = s_desc_key;
-                expected_desc.desc_data = s_desc_data;
-                expected_queue.push_back(expected_desc);
-                push_count = push_count + 1;
-            end
-
-            check_condition(expected_queue.size() <= 1,
-                            "reference queue exceeded one descriptor");
-            check_condition((push_count >= pop_count) &&
-                            ((push_count - pop_count) == expected_queue.size()),
-                            "push/pop occupancy invariant failed");
-        end
-    end
-
-    task automatic drive_cycle(
-        input logic        valid,
-        input logic [1:0]  desc_type,
-        input logic [7:0]  desc_key,
-        input logic [31:0] desc_data,
-        input logic        ready
+    task automatic step(
+        input bit valid,
+        input descriptor_t offered,
+        input bit ready,
+        input bit clear_in = 0,
+        input bit cancel_in = 0,
+        input bit soft_cmd = 0,
+        input bit force_cmd = 0,
+        input bit high_phase = 0
     );
+        bit clearing;
         @(negedge clk);
         s_desc_valid = valid;
-        s_desc_type  = desc_type;
-        s_desc_key   = desc_key;
-        s_desc_data  = desc_data;
-        m_desc_ready = ready;
+        src = offered;
+        sink_ready = ready;
+        local_clear = clear_in;
+        local_cancel = cancel_in;
+        soft_req = soft_cmd;
+        force_req = force_cmd;
+        sdr_clk = high_phase;
+        #1ns;
+        check_outputs();
+
         @(posedge clk);
-        #1;
+        clearing = clear;
+        pushed = s_desc_valid && s_desc_ready;
+        popped = m_desc_valid && m_desc_ready;
+        if (force_cmd && (pushed || popped))
+            $fatal(1, "Descriptor transferred on FORCE");
+        if (clearing) begin
+            discard_pending();
+        end else begin
+            // Сначала выдаётся старый дескриптор, затем сохраняется новый.
+            if (popped) begin
+                void'(expected_queue.pop_front());
+                pops++;
+            end
+            if (pushed) begin
+                expected_queue.push_back(offered);
+                pushes++;
+            end
+            if (pushed && popped) replacements++;
+        end
+        #1ns;
+        check_outputs();
+        if (clearing && dst !== EMPTY_DESC) $fatal(1, "Synchronous clear did not restore empty descriptor");
     endtask
 
-    task automatic reset_buffer;
-        @(negedge clk);
-        rst_n = 1'b0;
-        s_desc_valid = 1'b0;
-        m_desc_ready = 1'b0;
-        #1;
-        check_condition(!s_desc_ready && !m_desc_valid,
-                        "ready/valid were not suppressed during reset");
-        repeat (2) @(posedge clk);
-        #1;
-        check_condition(!m_desc_valid, "reset did not empty the buffer");
-        @(negedge clk);
-        rst_n = 1'b1;
-        #1;
-        check_condition(s_desc_ready && !m_desc_valid,
-                        "empty buffer was not ready after reset");
+    task automatic test_handshakes();
+        // Каждая комбинация занятости, valid, ready, cancel_tx и clear.
+        for (int v = 0; v < 32; v++) begin
+            step(0, '0, 0, .clear_in(1));
+            if (v[4]) step(1, LAST_DESC, 0);
+            step(v[3], SYNC_DESC, v[2], v[1], v[0]);
+        end
+        step(0, '0, 0, .clear_in(1));
+        step(1, '{FRAME_RAW, 8'hff, 13'h1fff}, 1);
+        if (!pushed || popped) $fatal(1, "Unexpected fall-through");
+        repeat (8) step(1, LAST_DESC, 0);
+        step(1, LAST_DESC, 1);
+        if (!pushed || !popped || dst !== LAST_DESC) $fatal(1, "Replacement failed");
+        reset_buffer();
+    endtask
+
+    task automatic test_drain();
+        int start_pushes, start_pops;
+        start_pushes = pushes;
+        start_pops = pops;
+        // Пример P=8. В очереди остаётся седьмой KEY, REFRESH_SYNC ждёт.
+        step(1, SYNC_DESC, 0);
+        step(0, '0, 1);
+        step(1, KEY_DESC, 0);
+        repeat (6) step(1, KEY_DESC, 1);
+        repeat (4) step(1, REF_DESC, 0);
+        step(1, REF_DESC, 1, .soft_cmd(1));
+        if (!drain_en || !pushed || !popped || dst !== REF_DESC)
+            $fatal(1, "DRAIN blocked the final replacement");
+        step(0, '0, 1);
+        if (pushes - start_pushes != 9 || pops - start_pops != 9)
+            $fatal(1, "Lost descriptor in the P=8 sequence");
+        step(0, '0, 0);
+        if (!datapath_clear) $fatal(1, "DRAIN did not finish after the final pop");
+        step(0, '0, 0);
+        if (!reset_done) $fatal(1, "Missing WAIT_INIT completion");
+        step(0, '0, 0);
+    endtask
+
+    task automatic test_force();
+        // Готовый SYNC не должен вызвать commit даже при свободном буфере.
+        step(1, SYNC_DESC, 1, .force_cmd(1));
+        if (!datapath_clear) $fatal(1, "Expected RESET after FORCE at low SDR");
+        step(0, '0, 0);
+        step(0, '0, 0);
+
+        step(1, KEY_DESC, 0);
+        step(1, REF_DESC, 0, .soft_cmd(1), .high_phase(1));
+        step(1, REF_DESC, 1, .force_cmd(1), .high_phase(1));
+        repeat (4) begin
+            step(0, '0, 1, .high_phase(1));
+            if (!m_desc_valid || dst !== KEY_DESC || s_desc_ready)
+                $fatal(1, "FORCE lost the buffered KEY before SDR fell");
+        end
+        // Спад формируется после фронта clk. На следующем фронте принимается clear.
+        sdr_clk = 0;
+        #1ns;
+        check_outputs();
+        if (datapath_clear !== 1 || m_desc_valid || s_desc_ready)
+            $fatal(1, "Incorrect handshake during datapath_clear");
+        step(0, '0, 1);
+        if (!reset_done) $fatal(1, "FORCE did not reach WAIT_INIT");
+        step(0, '0, 1);
+        if (m_desc_valid || !s_desc_ready || dst !== EMPTY_DESC)
+            $fatal(1, "Buffer did not recover after FORCE");
     endtask
 
     task automatic random_traffic(input int descriptor_count);
+        descriptor_t offer;
+        bit pending;
         int sent;
-        int cycles;
-        logic pending;
-
-        sent = 0;
-        cycles = 0;
-        pending = 1'b0;
-        while ((sent < descriptor_count) || pending) begin
-            @(negedge clk);
-            cycles = cycles + 1;
-            if (!pending && (sent < descriptor_count) &&
-                ($urandom_range(0, 3) != 0)) begin
-                s_desc_valid = 1'b1;
-                s_desc_type  = $urandom_range(0, 2);
-                case ($urandom_range(0, 3))
-                    0: s_desc_key = 8'h00;
-                    1: s_desc_key = 8'h01;
-                    2: s_desc_key = 8'h7F;
-                    default: s_desc_key = 8'hFF;
-                endcase
-                s_desc_data = $urandom;
-                pending = 1'b1;
-                sent = sent + 1;
+        while (sent < descriptor_count) begin
+            if (!pending && $urandom_range(3) != 0) begin
+                offer = '{FRAME_KINDS[$urandom_range(3)],
+                          8'($urandom_range(DICT_SIZE-1)), 13'($urandom)};
+                pending = 1;
             end
-            else begin
-                s_desc_valid = pending;
-            end
-            m_desc_ready = $urandom_range(0, 1);
-
-            @(posedge clk);
-            if (s_desc_valid && s_desc_ready)
-                pending = 1'b0;
-
-            if (cycles >= 2000) begin
-                check_condition(1'b0, "random traffic source timed out");
-                break;
+            step(pending, offer, 1'($urandom));
+            if (pushed) begin
+                sent++;
+                pending = 0;
             end
         end
-
-        drive_cycle(1'b0, FRAME_RAW, 8'h00, 32'h0000_0000, 1'b1);
-        repeat (2)
-            drive_cycle(1'b0, FRAME_RAW, 8'h00, 32'h0000_0000, 1'b1);
+        step(0, '0, 1);
+        step(0, '0, 1);
     endtask
 
     initial begin
-        rst_n = 1'b0;
-        s_desc_valid = 1'b0;
-        s_desc_type = FRAME_RAW;
-        s_desc_key = '0;
-        s_desc_data = '0;
-        m_desc_ready = 1'b0;
-
-        repeat (2) @(posedge clk);
-        #1;
-        check_condition(!m_desc_valid && !s_desc_ready,
-                        "initial reset outputs were incorrect");
-        @(negedge clk);
-        rst_n = 1'b1;
-        #1;
-        check_condition(s_desc_ready && !m_desc_valid,
-                        "buffer was not empty and ready after initial reset");
-
-        // Accept into an empty buffer while stalled; payload must remain stable.
-        drive_cycle(1'b1, FRAME_RAW, 8'h00, 32'h0123_4567, 1'b0);
-        repeat (4)
-            drive_cycle(1'b0, FRAME_RAW, 8'h00, 32'h0000_0000, 1'b0);
-        check_condition(m_desc_valid && m_desc_type == FRAME_RAW &&
-                        m_desc_key == 8'h00 && m_desc_data == 32'h0123_4567,
-                        "stalled descriptor was not held unchanged");
-        drive_cycle(1'b0, FRAME_RAW, 8'h00, 32'h0000_0000, 1'b1);
-        check_condition(!m_desc_valid, "descriptor was not removed after pop");
-
-        // Ready on the input side must not create fall-through to the output.
-        drive_cycle(1'b1, FRAME_KEY, 8'hFF, 32'h89AB_CDEF, 1'b1);
-        check_condition(m_desc_valid && m_desc_type == FRAME_KEY &&
-                        m_desc_key == 8'hFF && m_desc_data == 32'h89AB_CDEF,
-                        "empty-buffer push incorrectly fell through to output");
-        drive_cycle(1'b0, FRAME_RAW, 8'h00, 32'h0000_0000, 1'b1);
-        check_condition(!m_desc_valid, "single descriptor was output more than once");
-
-        // Simultaneous pop/push replaces the old descriptor without a bubble.
-        drive_cycle(1'b1, FRAME_SYNC, 8'h01, 32'hCAFE_0001, 1'b0);
-        drive_cycle(1'b1, FRAME_RAW, 8'h7F, 32'hBEEF_0002, 1'b1);
-        check_condition(m_desc_valid && m_desc_type == FRAME_RAW &&
-                        m_desc_key == 8'h7F && m_desc_data == 32'hBEEF_0002,
-                        "simultaneous replacement lost or corrupted new descriptor");
-        drive_cycle(1'b1, FRAME_KEY, 8'h00, 32'hDEAD_0003, 1'b1);
-        check_condition(m_desc_valid && m_desc_type == FRAME_KEY &&
-                        m_desc_key == 8'h00 && m_desc_data == 32'hDEAD_0003,
-                        "back-to-back replacement inserted a bubble");
-        drive_cycle(1'b0, FRAME_RAW, 8'h00, 32'h0000_0000, 1'b1);
-        check_condition(!m_desc_valid, "replacement sequence did not drain");
-
-        // Reset must discard a pending descriptor and clear the reference model.
-        drive_cycle(1'b1, FRAME_SYNC, 8'hFF, 32'hFFFF_FFFF, 1'b0);
+        if (dut.SAMPLE_WIDTH != 13 || dut.KEY_WIDTH != 8)
+            $fatal(1, "Incorrect descriptor field widths");
         reset_buffer();
+        test_handshakes();
+        test_drain();
+        test_force();
+        random_traffic(1000);
+        if (expected_queue.size() || pushes != pops + discarded)
+            $fatal(1, "N=%0d reference queue did not drain", DICT_SIZE);
+        $display("PASS DICT_SIZE=%0d pushes=%0d pops=%0d discarded=%0d replacements=%0d",
+                 DICT_SIZE, pushes, pops, discarded, replacements);
+        done = 1;
+    end
+endmodule
 
-        random_traffic(128);
-        check_condition(expected_queue.size() == 0,
-                        "reference queue was not empty at test completion");
-        check_condition(push_count == pop_count,
-                        "accepted and emitted descriptor counts differ");
-        check_condition(push_count >= 128,
-                        "random traffic did not exercise enough descriptors");
+module tdl_tx_frame_buffer_tb_top;
+    timeunit 1ns;
+    timeprecision 1ps;
 
-        if (error_count == 0) begin
-            $display(`GREEN_STR($sformatf("All frame buffer tests passed (%0d descriptors).",
-                                          push_count)));
-            $finish;
-        end
-        else begin
-            $fatal(1, `RED_STR($sformatf("Frame buffer test completed with %0d errors.",
-                                        error_count)));
-        end
+    wire [2:0] done;
+    bit test_passed;
+    tdl_tx_frame_buffer_test #(.DICT_SIZE(2))   test_min   (.done(done[0]));
+    tdl_tx_frame_buffer_test #(.DICT_SIZE(5))   test_small (.done(done[1]));
+    tdl_tx_frame_buffer_test #(.DICT_SIZE(256)) test_max   (.done(done[2]));
+
+    initial begin
+        wait (&done);
+        test_passed = 1;
+        $display("All frame buffer tests passed.");
+        $finish;
     end
 
     initial begin
-        #100000;
-        $fatal(1, "Simulation timeout.");
+        #200us;
+        $fatal(1, "Frame buffer timeout, done=%b", done);
     end
-
 endmodule

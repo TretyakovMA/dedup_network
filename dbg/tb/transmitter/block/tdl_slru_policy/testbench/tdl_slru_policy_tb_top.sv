@@ -7,14 +7,14 @@ module tdl_slru_policy_test #(
     timeunit 1ns;
     timeprecision 1ps;
 
-    localparam int KEY_WIDTH = $clog2(DICT_SIZE);
-    localparam int N_PROT = DICT_SIZE - N_PROB;
+    localparam int INDEX_WIDTH = $clog2(DICT_SIZE);
     localparam int RANDOM_TRANSACTIONS = 1000;
     localparam time CLK_PERIOD = 20ns;
-    typedef logic [KEY_WIDTH-1:0] key_t;
+    typedef logic [INDEX_WIDTH-1:0] key_t;
 
     logic clk = 1'b0;
-    logic rst_n = 1'b1;
+    logic rst_n = 1'b0;
+    logic clear = 1'b0;
     logic req_valid, req_ready, req_hit;
     logic rsp_valid, rsp_ready, rsp_admit, commit;
     key_t req_hit_key, rsp_key, next_free_key;
@@ -26,6 +26,7 @@ module tdl_slru_policy_test #(
     key_t prob_order [0:DICT_SIZE-1];
     key_t prot_order [0:DICT_SIZE-1];
     int prob_count, prot_count;
+    int quota = N_PROB;
     int checked_transactions = 0;
 
     tdl_slru_policy #(
@@ -33,6 +34,7 @@ module tdl_slru_policy_test #(
     ) dut (
         .clk          (clk),
         .rst_n        (rst_n),
+        .clear        (clear),
         .req_valid    (req_valid),
         .req_ready    (req_ready),
         .req_hit      (req_hit),
@@ -69,7 +71,9 @@ module tdl_slru_policy_test #(
 
         if ({req_ready, rsp_valid} !== ready_valid)
             $fatal(1, "DICT_SIZE=%0d N_PROB=%0d %s: ready/valid=%b expected=%b",
-                   DICT_SIZE, N_PROB, phase, {req_ready, rsp_valid}, ready_valid);
+                   DICT_SIZE, quota, phase, {req_ready, rsp_valid}, ready_valid);
+        if (!rsp_valid && {rsp_admit, rsp_key} !== '0)
+            $fatal(1, "DICT_SIZE=%0d %s: decision visible without rsp_valid", DICT_SIZE, phase);
 
         listed_keys = '0;
         for (int pos = 0; pos < prob_count; pos++) begin
@@ -77,22 +81,28 @@ module tdl_slru_policy_test #(
             listed_keys[key] = 1'b1;
             if ({dut.segment[key], dut.rank[key]} !== {1'b0, key_t'(pos)})
                 $fatal(1, "DICT_SIZE=%0d N_PROB=%0d %s: key=%0d expected Probationary rank=%0d got %b:%0d",
-                       DICT_SIZE, N_PROB, phase, key, pos, dut.segment[key], dut.rank[key]);
+                       DICT_SIZE, quota, phase, key, pos, dut.segment[key], dut.rank[key]);
         end
         for (int pos = 0; pos < prot_count; pos++) begin
             key = prot_order[pos];
             listed_keys[key] = 1'b1;
             if ({dut.segment[key], dut.rank[key]} !== {1'b1, key_t'(pos)})
                 $fatal(1, "DICT_SIZE=%0d N_PROB=%0d %s: key=%0d expected Protected rank=%0d got %b:%0d",
-                       DICT_SIZE, N_PROB, phase, key, pos, dut.segment[key], dut.rank[key]);
+                       DICT_SIZE, quota, phase, key, pos, dut.segment[key], dut.rank[key]);
         end
         if (listed_keys !== model_valid)
             $fatal(1, "DICT_SIZE=%0d N_PROB=%0d %s: model lists disagree with valid bits",
-                   DICT_SIZE, N_PROB, phase);
+                   DICT_SIZE, quota, phase);
         for (int row = 0; row < DICT_SIZE; row++)
             if (!model_valid[row] && {dut.segment[row], dut.rank[row]} !== '0)
                 $fatal(1, "DICT_SIZE=%0d N_PROB=%0d %s: unused key=%0d has metadata",
-                       DICT_SIZE, N_PROB, phase, row);
+                       DICT_SIZE, quota, phase, row);
+    endtask
+
+    task automatic reset_model();
+        model_valid = '0;
+        prob_count  = 0;
+        prot_count  = 0;
     endtask
 
     task automatic reset_dut();
@@ -101,12 +111,10 @@ module tdl_slru_policy_test #(
         req_valid   = 1'b0;
         req_hit     = 1'b0;
         req_hit_key = '0;
-        req_n_prob  = 8'(N_PROB);
+        req_n_prob  = 8'(quota);
         rsp_ready   = 1'b0;
         commit      = 1'b0;
-        model_valid = '0;
-        prob_count  = 0;
-        prot_count  = 0;
+        reset_model();
         #1ns;
         check_state(2'b00, "asynchronous reset");
         tick();
@@ -124,7 +132,11 @@ module tdl_slru_policy_test #(
         req_valid   = 1'b1;
         req_hit     = hit;
         req_hit_key = key;
-        req_n_prob  = 8'(N_PROB);
+        req_n_prob  = 8'(quota);
+        #1ns;
+        if (dut.prob_quota !== 9'(quota) || dut.prot_quota !== 9'(DICT_SIZE - quota) ||
+            dut.prob_count !== 9'(prob_count) || dut.prot_count !== 9'(prot_count))
+            $fatal(1, "DICT_SIZE=%0d N_PROB=%0d: incorrect segment sizes or quotas", DICT_SIZE, quota);
         tick();
         req_valid   = 1'b0;
         // The accepted decision must survive changes to unqualified request fields.
@@ -137,7 +149,7 @@ module tdl_slru_policy_test #(
         check_state(2'b01, "response before commit");
         if (rsp_admit !== admit || rsp_key !== key)
             $fatal(1, "DICT_SIZE=%0d N_PROB=%0d admit/key=%b/%0d expected=%b/%0d",
-                   DICT_SIZE, N_PROB, rsp_admit, rsp_key, admit, key);
+                   DICT_SIZE, quota, rsp_admit, rsp_key, admit, key);
     endtask
 
     task automatic accept_response();
@@ -149,7 +161,7 @@ module tdl_slru_policy_test #(
     endtask
 
     task automatic insert_prob_mru(input key_t key);
-        if (prob_count < N_PROB)
+        if (prob_count < quota)
             prob_count++;
         for (int pos = prob_count - 1; pos > 0; pos--)
             prob_order[pos] = prob_order[pos-1];
@@ -173,11 +185,11 @@ module tdl_slru_policy_test #(
                         prob_pos = pos;
                 if (prob_pos == -1)
                     $fatal(1, "DICT_SIZE=%0d N_PROB=%0d model hit on absent key=%0d",
-                           DICT_SIZE, N_PROB, key);
+                           DICT_SIZE, quota, key);
                 for (int pos = prob_pos; pos < prob_count - 1; pos++)
                     prob_order[pos] = prob_order[pos+1];
                 prob_count--;
-                if (prot_count == N_PROT)
+                if (prot_count == DICT_SIZE - quota)
                     insert_prob_mru(prot_order[prot_count-1]);
                 else
                     prot_count++;
@@ -187,6 +199,16 @@ module tdl_slru_policy_test #(
                 prot_order[pos] = prot_order[pos-1];
             prot_order[0] = key;
         end
+    endtask
+
+    task automatic commit_decision(input bit hit, input key_t selected_key);
+        @(negedge clk);
+        commit = 1'b1;
+        tick();
+        commit = 1'b0;
+        commit_model(hit, selected_key);
+        check_state(2'b10, "after commit");
+        checked_transactions++;
     endtask
 
     task automatic transact(
@@ -199,7 +221,7 @@ module tdl_slru_policy_test #(
         int free_key;
         if (hit) begin
             selected_key = hit_key;
-        end else if (prob_count == N_PROB) begin
+        end else if (prob_count == quota) begin
             selected_key = prob_order[prob_count-1];
         end else begin
             free_key = 0;
@@ -207,7 +229,7 @@ module tdl_slru_policy_test #(
                 free_key++;
             if (free_key == DICT_SIZE)
                 $fatal(1, "DICT_SIZE=%0d N_PROB=%0d no free key for a miss with free quota",
-                       DICT_SIZE, N_PROB);
+                       DICT_SIZE, quota);
             selected_key = key_t'(free_key);
         end
         expected_key = hit ? '0 : selected_key;
@@ -224,30 +246,124 @@ module tdl_slru_policy_test #(
             check_state(2'b00, "commit stall");
         end
 
-        @(negedge clk);
-        commit = 1'b1;
-        tick();
-        commit = 1'b0;
-        commit_model(hit, selected_key);
-        check_state(2'b10, "after commit");
-        checked_transactions++;
+        commit_decision(hit, selected_key);
     endtask
 
     task automatic test_segment_operations();
-        repeat (N_PROB)
+        repeat (quota)
             transact(1'b0, '0);
         // Replace the Probationary LRU while Protected still has free capacity.
         transact(1'b0, '0, 3, 2);
-        repeat (N_PROT) begin
+        repeat (DICT_SIZE - quota) begin
             if (prob_count == 0)
                 transact(1'b0, '0);
             transact(1'b1, prob_order[prob_count-1]);
         end
-        while (prob_count < N_PROB)
+        while (prob_count < quota)
             transact(1'b0, '0);
         transact(1'b1, prot_order[prot_count-1], 1, 4);
         transact(1'b1, prob_order[prob_count/2], 4, 4);
         transact(1'b0, '0, 2, 1);
+    endtask
+
+    task automatic clear_policy(input string phase);
+        if (dut.state.name() != phase)
+            $fatal(1, "DICT_SIZE=%0d expected %s before clear, got %s", DICT_SIZE, phase, dut.state.name());
+        @(negedge clk);
+        clear     = 1'b1;
+        req_valid = 1'b1;
+        req_hit   = 1'b0;
+        rsp_ready = 1'b1;
+        commit    = 1'b1;
+        #1ns;
+        // The interface is blocked immediately, but the old lists survive until the edge.
+        check_state(2'b00, "before clear edge");
+        tick();
+        reset_model(); // Dictionary flush coincides with policy clear.
+        check_state(2'b00, "clear");
+        if (dut.state.name() != "ST_IDLE" || dut.pending_action.name() != "INSERT_PROB" ||
+            {dut.selected_key, dut.selected_rank, dut.demote_key, dut.demote_pending} !== '0)
+            $fatal(1, "DICT_SIZE=%0d %s: pending decision after clear", DICT_SIZE, phase);
+
+        @(negedge clk);
+        clear     = 1'b0;
+        req_valid = 1'b0;
+        rsp_ready = 1'b0;
+        commit    = 1'b0;
+        #1ns;
+        check_state(2'b10, "clear released");
+        tick();
+        check_state(2'b10, "idle after clear");
+    endtask
+
+    task automatic test_clear();
+        transact(0, '0);
+        transact(1, '0);
+        clear_policy("ST_IDLE");
+
+        // Cancel a stalled free insertion with a nonzero response key.
+        transact(0, '0);
+        transact(1, '0);
+        send_request(0, '0);
+        tick();
+        check_response(1, key_t'(1));
+        clear_policy("ST_RESPONSE");
+
+        // Cancel LRU replacement while Protected is empty.
+        repeat (quota) transact(0, '0);
+        send_request(0, '0);
+        check_response(1, prob_order[prob_count-1]);
+        accept_response();
+        clear_policy("ST_WAIT_COMMIT");
+
+        // A hit in Protected only changes its own list, even when Protected is full.
+        test_segment_operations();
+        send_request(1, prot_order[prot_count-1]);
+        check_response(0, '0);
+        if (dut.pending_action.name() != "TOUCH_PROT" || dut.demote_pending !== 1'b0)
+            $fatal(1, "DICT_SIZE=%0d invalid Protected hit", DICT_SIZE);
+        accept_response();
+        clear_policy("ST_WAIT_COMMIT");
+
+        // Reconfigure after clear, then cancel both halves of a promotion on commit.
+        quota = (N_PROB == 1) ? DICT_SIZE - 1 : 1;
+        test_segment_operations();
+        send_request(1, prob_order[prob_count-1]);
+        check_response(0, '0);
+        accept_response();
+        if (dut.pending_action.name() != "PROMOTE" || dut.demote_pending !== 1'b1 ||
+            dut.demote_key !== prot_order[prot_count-1])
+            $fatal(1, "DICT_SIZE=%0d incorrect pending demotion", DICT_SIZE);
+        clear_policy("ST_WAIT_COMMIT");
+        quota = N_PROB;
+    endtask
+
+    task automatic test_four_rows();
+        // Build the example from the spec using only committed transactions.
+        repeat (2) transact(0, '0);
+        repeat (7) transact(1, key_t'(1));
+        transact(1, key_t'(0));
+        transact(0, '0);
+        transact(1, key_t'(2));
+        transact(0, '0);
+        if ({prob_order[0], prob_order[1], prot_order[0], prot_order[1]} !==
+            {key_t'(3), key_t'(1), key_t'(2), key_t'(0)})
+            $fatal(1, "Expected Probationary [3,1], Protected [2,0]");
+        send_request(1, key_t'(1));
+        check_response(0, '0);
+        accept_response();
+        repeat (3) begin
+            tick();
+            check_state(2'b00, "promotion stalled before commit");
+            if (dut.pending_action.name() != "PROMOTE" || dut.selected_key !== key_t'(1) ||
+                dut.selected_rank !== key_t'(1) || !dut.demote_pending || dut.demote_key !== '0)
+                $fatal(1, "Expected promotion of key 1 and demotion of key 0");
+        end
+        commit_decision(1, key_t'(1));
+        if ({prob_order[0], prob_order[1], prot_order[0], prot_order[1]} !==
+            {key_t'(0), key_t'(3), key_t'(1), key_t'(2)})
+            $fatal(1, "Expected Probationary [0,3], Protected [1,2]");
+        clear_policy("ST_IDLE");
     endtask
 
     task automatic test_random_operations();
@@ -278,6 +394,9 @@ module tdl_slru_policy_test #(
         check_state(2'b00, "promotion before reset");
         reset_dut();
 
+        test_clear();
+        if (DICT_SIZE == 4 && N_PROB == 2)
+            test_four_rows();
         test_segment_operations();
         test_random_operations();
         $display("PASS DICT_SIZE=%0d N_PROB=%0d (%0d committed transactions)",
@@ -290,7 +409,7 @@ module tdl_slru_policy_tb_top;
     timeunit 1ns;
     timeprecision 1ps;
 
-    logic [11:0] done;
+    logic [12:0] done;
     bit test_passed = 1'b0;
 
     tdl_slru_policy_test #(.DICT_SIZE(2),   .N_PROB(1))   size_2_prob_1     (.done(done[0]));
@@ -305,6 +424,7 @@ module tdl_slru_policy_tb_top;
     tdl_slru_policy_test #(.DICT_SIZE(256), .N_PROB(1))   size_256_prob_1   (.done(done[9]));
     tdl_slru_policy_test #(.DICT_SIZE(256), .N_PROB(64))  size_256_prob_64  (.done(done[10]));
     tdl_slru_policy_test #(.DICT_SIZE(256), .N_PROB(255)) size_256_prob_255 (.done(done[11]));
+    tdl_slru_policy_test #(.DICT_SIZE(4),   .N_PROB(2))   size_4_prob_2     (.done(done[12]));
 
     initial begin
         wait (&done);

@@ -1,170 +1,167 @@
-`define GREEN_STR(str) ($sformatf("\033[32m%s\033[0m", str))
-`define RED_STR(str) ($sformatf("\033[31;1m%s\033[0m", str))
-
-module fifo_tb_top;
-
-    localparam int WIDTH      = 8;
-    localparam int DEPTH      = 16;
-    localparam int CLK_PERIOD = 20;
-    localparam int RESET_TIME = 40;
+module fifo_test #(
+    parameter int WIDTH = 32,
+    parameter int DEPTH = 16
+) (
+    input  logic clk,
+    output bit   done
+);
+    timeunit 1ns;
+    timeprecision 1ps;
 
     typedef logic [WIDTH-1:0] data_t;
+    logic rst_n = 0, clear = 0, w_en = 0, r_en = 0;
+    logic full, empty;
+    data_t w_data = '0, r_data;
 
-    logic clk;
-    logic rst_n;
-    logic w_en;
-    logic r_en;
-    data_t w_data;
-    data_t r_data;
-    logic full;
-    logic empty;
-
-    data_t fifo_q[$];
-    int error_count = 0;
-
-    fifo #(
-        .WIDTH(WIDTH),
-        .DEPTH(DEPTH)
-    ) dut (
-        .clk   (clk),
-        .rst_n (rst_n),
-        .w_en  (w_en),
-        .w_data(w_data),
-        .r_en  (r_en),
-        .r_data(r_data),
-        .full  (full),
-        .empty (empty)
+    fifo #(.WIDTH(WIDTH), .DEPTH(DEPTH)) dut (
+        .clk, .rst_n, .clear, .w_en, .w_data, .r_en, .r_data, .full, .empty
     );
 
+    data_t expected[$];
+    data_t saved_mem[DEPTH];
+    int writes, reads;
+    int accepted, consumed, discarded;
+
+    task automatic check_state();
+        if (empty !== (expected.size() == 0) || full !== (expected.size() == DEPTH) ||
+            dut.count !== expected.size())
+            $fatal(1, "%m at %t size=%0d count=%0d empty=%b full=%b",
+                   $time, expected.size(), dut.count, empty, full);
+        if (dut.waddr !== writes % DEPTH || dut.raddr !== reads % DEPTH)
+            $fatal(1, "%m at %t addr w/r=%0d/%0d expected %0d/%0d",
+                   $time, dut.waddr, dut.raddr, writes % DEPTH, reads % DEPTH);
+        if (expected.size() != 0 && r_data !== expected[0])
+            $fatal(1, "%m at %t FWFT head=%h expected=%h", $time, r_data, expected[0]);
+    endtask
+
+    task automatic discard_words();
+        discarded += expected.size();
+        expected.delete();
+        writes = 0;
+        reads = 0;
+    endtask
+
+    task automatic check_memory();
+        foreach (saved_mem[i])
+            if (dut.mem[i] !== saved_mem[i])
+                $fatal(1, "%m at %t reset changed mem[%0d]", $time, i);
+    endtask
+
+    task automatic reset_fifo();
+        @(negedge clk);
+        saved_mem = dut.mem;
+        rst_n = 0;
+        clear = 0;
+        w_en = 1;
+        r_en = 1;
+        w_data = ~saved_mem[0];
+        discard_words();
+        #1ns;
+        check_state(); // аппаратный сброс действует до фронта clk
+        check_memory();
+        repeat (2) @(posedge clk);
+        #1ns;
+        check_state();
+        check_memory();
+        rst_n = 1;
+    endtask
+
+    task automatic cycle(input bit wr, input bit rd, input bit flush = 0);
+        bit push, pop;
+        @(negedge clk);
+        w_en = wr;
+        r_en = rd;
+        clear = flush;
+        w_data = data_t'($urandom);
+        if (flush) begin
+            saved_mem = dut.mem;
+            w_data = ~saved_mem[writes % DEPTH];
+        end
+        @(posedge clk);
+        // Потребитель видит прежнее головное слово вплоть до фронта, в том числе при clear.
+        check_state();
+        push = !flush && wr && (expected.size() < DEPTH);
+        pop  = !flush && rd && (expected.size() > 0);
+        if (flush) begin
+            discard_words();
+        end else begin
+            if (pop) begin
+                void'(expected.pop_front());
+                reads++;
+                consumed++;
+            end
+            if (push) begin
+                expected.push_back(w_data);
+                writes++;
+                accepted++;
+            end
+        end
+        #1ns;
+        check_state();
+        if (flush) check_memory();
+    endtask
+
     initial begin
-        clk = 0;
-        forever #(CLK_PERIOD/2) clk = ~clk;
+        reset_fifo();
+        cycle(0, 1); // пусто, чтение заблокировано
+        cycle(1, 1); // пусто, только запись
+        cycle(0, 0);
+        repeat (DEPTH - 1) cycle(1, 0);
+        repeat (3) cycle(1, 0); // полная очередь не перезаписывается
+        cycle(1, 1); // полно, только чтение
+        repeat (3 * DEPTH) cycle(1, 1); // оба адреса проходят границу несколько раз
+        repeat (DEPTH) cycle(0, 1);
+
+        cycle(1, 1, 1); // очистка пустой очереди
+        cycle(1, 0);
+        cycle(1, 1);
+        cycle(1, 1, 1); // частично заполнена, оба адреса смещены
+        cycle(1, 0, 1); // удержание clear
+        repeat (DEPTH) cycle(1, 0);
+        cycle(1, 1, 1); // полная очередь
+        cycle(1, 0);
+        cycle(0, 1);
+        repeat (DEPTH) cycle(1, 0);
+        reset_fifo();
+
+        repeat (1500)
+            cycle($urandom_range(1), $urandom_range(1), $urandom_range(99) == 0);
+        while (expected.size() != 0) cycle(0, 1);
+        cycle(0, 0);
+        if (accepted != consumed + discarded)
+            $fatal(1, "%m writes=%0d reads=%0d discarded=%0d", accepted, consumed, discarded);
+        done = 1;
+    end
+endmodule
+
+module fifo_tb_top;
+    timeunit 1ns;
+    timeprecision 1ps;
+
+    bit clk;
+    always #5ns clk = ~clk;
+    wire [64:8] tx_done;
+    wire [3:0] other_done;
+    bit test_passed;
+
+    for (genvar d = 8; d <= 64; d++) begin : gen_tx
+        fifo_test #(.WIDTH(13), .DEPTH(d)) tx (.clk, .done(tx_done[d]));
     end
 
-    function bit is_fifo_empty();
-        return fifo_q.size() == 0;
-    endfunction
+    fifo_test #(.WIDTH(1), .DEPTH(2))  test_min      (.clk, .done(other_done[0]));
+    fifo_test #(.WIDTH(32), .DEPTH(3)) test_odd      (.clk, .done(other_done[1]));
+    fifo_test #(.WIDTH(8), .DEPTH(65)) test_large    (.clk, .done(other_done[2]));
+    fifo_test                          test_defaults (.clk, .done(other_done[3]));
 
-    function bit is_fifo_full();
-        return fifo_q.size() == DEPTH;
-    endfunction
+    initial begin
+        wait (&tx_done && &other_done);
+        test_passed = 1;
+        $display("PASS fifo: WIDTH=13 DEPTH=8..64, plus 1x2, 32x3, 8x65 and 32x16");
+        $finish;
+    end
 
-    task initialize();
-        rst_n = 0;
-        w_en = 0;
-        r_en = 0;
-        w_data = '0;
-        fifo_q.delete();
-
-        #(RESET_TIME);
-        rst_n = 1;
-        @(posedge clk);
-    endtask
-
-    task timeout();
-        #1000000;
-        $fatal(1, "Time: %0t, Timeout occurred.", $time);
-    endtask
-
-    task write(input data_t data);
-        automatic bit expected_full = is_fifo_full();
-
-        @(negedge clk);
-        w_data = data;
-        w_en = 1;
-        $display("Time: %0t, Writing data: %b to FIFO", $time, data);
-
-        @(posedge clk);
-        if (full !== expected_full) begin
-            $error(`RED_STR("Time: %0t, ERROR: Full flag mismatch. Expected: %b, Got: %b"),
-                    $time, expected_full, full);
-            error_count++;
-        end
-
-        if (!expected_full)
-            fifo_q.push_back(data);
-
-        @(negedge clk);
-        w_en = 0;
-    endtask
-
-    task read();
-        automatic bit expected_empty = is_fifo_empty();
-        automatic data_t expected_data;
-
-        if (!expected_empty)
-            expected_data = fifo_q[0];
-
-        @(negedge clk);
-        r_en = 1;
-
-        @(posedge clk);
-        if (empty !== expected_empty) begin
-            $error(`RED_STR("Time: %0t, ERROR: Empty flag mismatch. Expected: %b, Got: %b"),
-                    $time, expected_empty, empty);
-            error_count++;
-        end
-
-        if (!expected_empty) begin
-            if (r_data !== expected_data) begin
-                $error(`RED_STR("Time: %0t, ERROR: Read data %b does not match expected data %b"),
-                        $time, r_data, expected_data);
-                error_count++;
-            end
-            else begin
-                $display("Time: %0t, Read data %b matches expected data",
-                        $time, r_data);
-            end
-            void'(fifo_q.pop_front());
-        end
-
-        @(negedge clk);
-        r_en = 0;
-    endtask
-
-    task rw_test();
-        repeat (10) begin
-            write($urandom);
-            read();
-        end
-    endtask
-
-    task test_overflow_underflow();
-        repeat (DEPTH + 2)
-            write($urandom);
-
-        repeat (DEPTH + 2)
-            read();
-    endtask
-
-    task rand_op_test();
-        repeat (200) begin
-            if ($urandom_range(1))
-                write($urandom);
-            else
-                read();
-        end
-    endtask
-
-    task test_top();
-        initialize();
-        rw_test();
-        test_overflow_underflow();
-        rand_op_test();
-    endtask
-
-    initial begin: run_test
-        $timeformat(-9, 0, " ns", 5);
-        fork
-            begin
-                test_top();
-                if (error_count != 0)
-                    $fatal(1, "Test completed with %0d errors.", error_count);
-                $display(`GREEN_STR("All tests passed successfully."));
-                $finish;
-            end
-            timeout();
-        join_any
-    end: run_test
-
+    initial begin
+        #100us;
+        $fatal(1, "FIFO timeout: tx_done=%h other_done=%b", tx_done, other_done);
+    end
 endmodule
