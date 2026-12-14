@@ -76,6 +76,10 @@ class tx_traffic_test extends tx_base_test;
         end 
 
         cfg.i2c_en = 1'b1;
+        if ($test$plusargs("REFRESH_EN")) begin
+            cfg.refresh_en = 1;
+            cfg.refresh_period = 2'b01; // P=8
+        end
         cfg.enable_drive_nack    = $test$plusargs("DRIVE_NACK");
         cfg.enable_stretch_scl   = $test$plusargs("STRETCH_SCL");
         cfg.enable_drive_timeout = $test$plusargs("DRIVE_TIMEOUT");
@@ -97,10 +101,16 @@ class tx_traffic_test extends tx_base_test;
             begin
                 tx_i2c_rsp_seq rsp_seq = tx_i2c_rsp_seq::type_id::create("rsp_seq");
 
-                if (cfg.i2c_fast_debug)
-                    rsp_seq.temp_conversion_period = cfg.i2c_poll_period * 10ms;
+                if (cfg.i2c_fast_debug) begin
+                    if(cfg.i2c_poll_period != 0)
+                        rsp_seq.temp_conversion_period = cfg.i2c_poll_period * 10ms;
+                    else
+                        rsp_seq.temp_conversion_period = 10ms;
+                end
 
-                if ($test$plusargs("TEMP_HOLD_HIGH"))
+                if ($test$plusargs("REFRESH_EN"))
+                    rsp_seq.temp_hold_probability_pct = 100;
+                else if ($test$plusargs("TEMP_HOLD_HIGH"))
                     rsp_seq.temp_hold_probability_pct = $urandom_range(100, 90);
                 else if ($test$plusargs("TEMP_HOLD_MEDIUM"))
                     rsp_seq.temp_hold_probability_pct = $urandom_range(80, 70);
@@ -121,6 +131,8 @@ class tx_traffic_test extends tx_base_test;
         phase.raise_objection(this);
 
         traffic_seq = tx_sdr_traffic_seq::type_id::create("traffic_seq");
+        if ($test$plusargs("REFRESH_EN"))
+            traffic_seq.frame_count = 9 * cfg.i2c_sensor_addrs.size();
         traffic_seq.start(env.sdr_agent_h.sequencer);
 
         phase.drop_objection(this);

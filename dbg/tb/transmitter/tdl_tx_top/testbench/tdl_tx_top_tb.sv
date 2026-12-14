@@ -2,8 +2,6 @@
 `define TDL_TX_TOP_TB
 `timescale 1ns/1ns
 module tdl_tx_top_tb;
-    localparam int DATA_WIDTH  = 32;
-
     import uvm_pkg::*;
     `include "uvm_macros.svh"
 
@@ -19,9 +17,8 @@ module tdl_tx_top_tb;
     i2c_interface                   i2c_if(clk_if.clk, rst_if.rst);
 
     tdl_tx_top #(
-        .DATA_WIDTH(DATA_WIDTH),
-        .FIFO_DEPTH(TX_INPUT_FIFO_DEPTH),
-        .DICT_SIZE (TX_DICT_SIZE)
+        .INPUT_FIFO_DEPTH(TX_INPUT_FIFO_DEPTH),
+        .DICT_SIZE       (TX_DICT_SIZE)
     ) dut (
         .clk   (clk_if.clk),
         .rst_n (rst_if.rst),

@@ -16,6 +16,8 @@ class tx_config extends uvm_object;
     bit                 bf_en                = 1'b0;
 
     bit                 bypass_en            = 1'b0;
+    bit                 refresh_en           = 1'b0;
+    bit [1:0]           refresh_period       = 2'b00;
     sdr_speed_t         sdr_speed            = SLOW;
     rand bit [15:0]     sdr_clk_div          = 16'h0000;
 
@@ -145,15 +147,11 @@ class tx_config extends uvm_object;
     endfunction
 
     function bit [7:0] get_ctrl_reg_value();
-        return {6'b0, bypass_en, tx_en};
+        return {3'b0, refresh_period, refresh_en, bypass_en, tx_en};
     endfunction
 
     function bit [7:0] get_mode_reg_value();
-        return {4'b0, aging_disable, cu_disable, algo_sel};
-    endfunction
-
-    function bit [7:0] get_bf_ctrl_reg_value();
-        return {7'b0, bf_en};
+        return {3'b0, bf_en, aging_disable, cu_disable, algo_sel};
     endfunction
 
     function bit [7:0] get_int_enable_reg_value();
@@ -175,6 +173,7 @@ class tx_config extends uvm_object;
 
         return {
             "TX configuration:",
+            $sformatf("\n  Refresh:  enable=%b  period_code=%b", refresh_en, refresh_period),
             $sformatf("\n  Control:  tx_en=%0b  bypass_en=%0b  apply_dut_config=%0b",
                       tx_en, bypass_en, apply_dut_config),
             $sformatf("\n  Clocks:   %s  sdr_speed=%s  sdr_clk_div=%0d",

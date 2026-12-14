@@ -15,6 +15,7 @@ $(RTL_PATH)/transmitter/gf2_xor_hash.sv
 $(RTL_PATH)/transmitter/tdl_parallel_search.sv
 $(RTL_PATH)/transmitter/tdl_dict_storage.sv
 $(RTL_PATH)/transmitter/tdl_dict_unit.sv
+$(RTL_PATH)/transmitter/tdl_tx_refresh.sv
 $(RTL_PATH)/transmitter/tdl_tx_controller.sv 
 $(RTL_PATH)/transmitter/tdl_tab_hash.sv
 $(RTL_PATH)/transmitter/tdl_bloom_filter.sv
@@ -27,9 +28,11 @@ $(RTL_PATH)/transmitter/tdl_lfu_policy.sv
 $(RTL_PATH)/transmitter/tdl_tx_policy.sv
 $(RTL_PATH)/transmitter/tdl_tx_frame_buffer.sv
 $(RTL_PATH)/transmitter/tdl_sdr_timing.sv
+$(RTL_PATH)/transmitter/tdl_tx_crc.sv
 $(RTL_PATH)/transmitter/tdl_tx_serializer.sv
 $(RTL_PATH)/transmitter/tdl_tx_stats.sv
 $(RTL_PATH)/transmitter/tdl_tx_reg_bridge.sv
+$(RTL_PATH)/transmitter/tdl_tx_reset_ctrl.sv
 $(RTL_PATH)/transmitter/tdl_tx_top.sv 
 
 // uvc
