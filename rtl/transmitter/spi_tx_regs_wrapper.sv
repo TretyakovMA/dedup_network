@@ -12,6 +12,9 @@ module spi_tx_regs_wrapper (
     output logic spi_miso,
     output logic spi_irq,
     output logic spi_addr_err_event,
+    output logic soft_req,
+    output logic clr_counters_cmd,
+    output logic force_req,
 
     input  var tx_regs_pkg::tx_regs__in_t hwif_in,
     output var tx_regs_pkg::tx_regs__out_t hwif_out
@@ -20,13 +23,14 @@ module spi_tx_regs_wrapper (
     state_t state;
 
     // SPI-входы синхронизируются в clk, где выполняются автомат SPI и доступ к CSR.
-    (* ASYNC_REG = "TRUE" *) logic [1:0] sclk_sync, cs_n_sync, mosi_sync;
+    logic [1:0] sclk_sync, cs_n_sync, mosi_sync;
     logic sclk_previous, sclk_rise, sclk_fall;
     logic [2:0] bit_count;
     logic [7:0] rx_shift, read_data;
     logic read_started;
 
     logic bus_req, bus_req_is_wr, bus_complete;
+    logic cmd_write;
     logic [5:0] bus_addr;
     logic [7:0] bus_wr_data;
     logic cpuif_req_stall_wr, cpuif_req_stall_rd;
@@ -56,8 +60,10 @@ module spi_tx_regs_wrapper (
     assign spi_irq = rst_n && (
         (hwif_out.INT_STATUS_REG.fifo_overflow.value && hwif_out.INT_ENABLE_REG.fifo_overflow.value) ||
         (hwif_out.INT_STATUS_REG.aging_event.value   && hwif_out.INT_ENABLE_REG.aging_event.value)   ||
-        (hwif_out.INT_STATUS_REG.high_hit_rate.value && hwif_out.INT_ENABLE_REG.high_hit_rate.value) ||
-        (hwif_out.INT_STATUS_REG.spi_addr_err.value  && hwif_out.INT_ENABLE_REG.spi_addr_err.value));
+        (hwif_out.INT_STATUS_REG.spi_addr_err.value  && hwif_out.INT_ENABLE_REG.spi_addr_err.value)  ||
+        (hwif_out.INT_STATUS_REG.i2c_nack.ored       && hwif_out.INT_ENABLE_REG.i2c_nack.value)      ||
+        (hwif_out.INT_STATUS_REG.i2c_timeout.ored    && hwif_out.INT_ENABLE_REG.i2c_timeout.value)   ||
+        (hwif_out.INT_STATUS_REG.i2c_bus_err.value   && hwif_out.INT_ENABLE_REG.i2c_bus_err.value));
 
     assign sclk_rise = sclk_sync[1] && !sclk_previous;
     assign sclk_fall = !sclk_sync[1] && sclk_previous;
@@ -66,6 +72,12 @@ module spi_tx_regs_wrapper (
     assign bus_complete = bus_req && (bus_req_is_wr
                         ? (!cpuif_req_stall_wr && cpuif_wr_ack)
                         : (!cpuif_req_stall_rd && cpuif_rd_ack));
+
+    // Команды действуют на фронте записи CMD_REG, до появления singlepulse в hwif_out.
+    assign cmd_write = rst_n && bus_complete && bus_req_is_wr && !cpuif_wr_err && (bus_addr == 6'h05);
+    assign soft_req         = cmd_write && bus_wr_data[0];
+    assign clr_counters_cmd = cmd_write && bus_wr_data[1];
+    assign force_req        = cmd_write && bus_wr_data[2];
 
     // Raw CS controls only the pad output enable. The FSM sees synchronized CS.
     assign spi_miso = spi_cs_n ? 1'bz :

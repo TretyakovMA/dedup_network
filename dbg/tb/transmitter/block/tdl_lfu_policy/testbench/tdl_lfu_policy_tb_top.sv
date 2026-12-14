@@ -6,13 +6,14 @@ module tdl_lfu_policy_test #(
     timeunit 1ns;
     timeprecision 1ps;
 
-    localparam int KEY_WIDTH = $clog2(DICT_SIZE);
+    localparam int INDEX_WIDTH = $clog2(DICT_SIZE);
     localparam time CLK_PERIOD = 20ns;
-    typedef logic [KEY_WIDTH-1:0] key_t;
+    typedef logic [INDEX_WIDTH-1:0] key_t;
     typedef logic [3:0] count_t;
 
     logic clk = 1'b0;
-    logic rst_n = 1'b1;
+    logic rst_n = 1'b0;
+    logic clear = 1'b0;
     logic req_valid, req_ready, req_hit;
     logic rsp_valid, rsp_ready, rsp_admit, commit;
     key_t req_hit_key, next_free_key, rsp_key;
@@ -28,6 +29,7 @@ module tdl_lfu_policy_test #(
     ) dut (
         .clk          (clk),
         .rst_n        (rst_n),
+        .clear        (clear),
         .req_valid    (req_valid),
         .req_ready    (req_ready),
         .req_hit      (req_hit),
@@ -67,6 +69,11 @@ module tdl_lfu_policy_test #(
         end
     endtask
 
+    task automatic reset_model();
+        model_valid = '0;
+        foreach (model_count[key]) model_count[key] = '0;
+    endtask
+
     task automatic reset_dut();
         @(negedge clk);
         req_valid   = 1'b0;
@@ -74,12 +81,10 @@ module tdl_lfu_policy_test #(
         req_hit_key = '0;
         rsp_ready   = 1'b0;
         commit      = 1'b0;
-        model_valid = '0;
-        for (int key = 0; key < DICT_SIZE; key++)
-            model_count[key] = '0;
+        reset_model();
         rst_n = 1'b0;
         #1ns;
-        if ({req_ready, rsp_valid} !== 2'b00)
+        if ({req_ready, rsp_valid, rsp_admit, rsp_key} !== '0)
             $fatal(1, "DICT_SIZE=%0d outputs active during reset", DICT_SIZE);
         check_counts("asynchronous reset");
         tick();
@@ -92,13 +97,12 @@ module tdl_lfu_policy_test #(
             $fatal(1, "DICT_SIZE=%0d did not return to idle after reset", DICT_SIZE);
     endtask
 
-    task automatic transact(
+    task automatic send_request(
         input bit hit,
         input key_t hit_key,
-        input int response_stall = 0,
-        input int commit_stall = 0
+        output int selected_key,
+        input int response_stall = 0
     );
-        int selected_key;
         int min_count;
         key_t expected_key;
         bit expected_admit;
@@ -137,8 +141,7 @@ module tdl_lfu_policy_test #(
         req_hit     = hit;
         req_hit_key = hit_key;
         req_valid   = 1'b1;
-        @(posedge clk);
-        #1ns;
+        tick();
         req_valid = 1'b0;
         req_hit = !hit;
         req_hit_key = ~hit_key;
@@ -152,26 +155,38 @@ module tdl_lfu_policy_test #(
 
         repeat (response_stall) begin
             tick();
-            if (rsp_valid !== 1'b1 || rsp_admit !== expected_admit || rsp_key !== expected_key)
+            if ({req_ready, rsp_valid, rsp_admit, rsp_key} !== {1'b0, 1'b1, expected_admit, expected_key})
                 $fatal(1, "DICT_SIZE=%0d response changed while stalled", DICT_SIZE);
             check_counts("response stall");
         end
+    endtask
 
+    task automatic accept_response(input int commit_stall = 0);
         @(negedge clk);
         rsp_ready = 1'b1;
         tick();
         rsp_ready = 1'b0;
-        if ({req_ready, rsp_valid} !== 2'b00)
+        if ({req_ready, rsp_valid, rsp_admit, rsp_key} !== '0)
             $fatal(1, "DICT_SIZE=%0d did not wait for commit after response", DICT_SIZE);
         check_counts("waiting for commit");
 
         repeat (commit_stall) begin
             tick();
-            if ({req_ready, rsp_valid} !== 2'b00)
+            if ({req_ready, rsp_valid, rsp_admit, rsp_key} !== '0)
                 $fatal(1, "DICT_SIZE=%0d left commit wait without commit", DICT_SIZE);
             check_counts("commit stall");
         end
+    endtask
 
+    task automatic transact(
+        input bit hit,
+        input key_t hit_key,
+        input int response_stall = 0,
+        input int commit_stall = 0
+    );
+        int selected_key;
+        send_request(hit, hit_key, selected_key, response_stall);
+        accept_response(commit_stall);
         @(negedge clk);
         commit = 1'b1;
         tick();
@@ -191,31 +206,109 @@ module tdl_lfu_policy_test #(
     endtask
 
     task automatic test_reset_during_transaction();
-        @(negedge clk);
-        req_hit = 1'b0;
-        req_hit_key = '0;
-        req_valid = 1'b1;
-        @(posedge clk);
-        #1ns;
-        req_valid = 1'b0;
-        if (rsp_valid !== 1'b1 || rsp_admit !== 1'b1 || rsp_key !== '0)
-            $fatal(1, "DICT_SIZE=%0d unexpected response before reset", DICT_SIZE);
+        int selected_key;
+        transact(0, '0);
+        send_request(0, '0, selected_key);
         reset_dut();
 
-        @(negedge clk);
-        req_hit = 1'b0;
-        req_hit_key = '0;
-        req_valid = 1'b1;
-        @(posedge clk);
-        #1ns;
-        req_valid = 1'b0;
-        @(negedge clk);
-        rsp_ready = 1'b1;
-        tick();
-        rsp_ready = 1'b0;
-        if ({req_ready, rsp_valid} !== 2'b00)
-            $fatal(1, "DICT_SIZE=%0d expected commit wait before reset", DICT_SIZE);
+        transact(0, '0);
+        send_request(1, '0, selected_key);
+        accept_response();
         reset_dut();
+    endtask
+
+    task automatic clear_policy(input string phase);
+        if (dut.state.name() != phase)
+            $fatal(1, "DICT_SIZE=%0d expected %s before clear, got %s", DICT_SIZE, phase, dut.state.name());
+        @(negedge clk);
+        clear     = 1'b1;
+        req_valid = 1'b1;
+        req_hit   = 1'b0;
+        rsp_ready = 1'b1;
+        commit    = 1'b1;
+        #1ns;
+        if ({req_ready, rsp_valid, rsp_admit, rsp_key} !== '0)
+            $fatal(1, "DICT_SIZE=%0d %s: interface active during clear", DICT_SIZE, phase);
+        check_counts("before synchronous clear edge");
+        tick();
+        reset_model(); // Dictionary validity is cleared on the same edge.
+        check_counts("clear");
+        if (dut.state.name() != "ST_IDLE" ||
+            {dut.selected_key, dut.insert_pending, req_ready, rsp_valid, rsp_admit, rsp_key} !== '0)
+            $fatal(1, "DICT_SIZE=%0d %s: pending decision after clear", DICT_SIZE, phase);
+
+        @(negedge clk);
+        clear     = 1'b0;
+        req_valid = 1'b0;
+        rsp_ready = 1'b0;
+        commit    = 1'b0;
+        #1ns;
+        if ({req_ready, rsp_valid} !== 2'b10)
+            $fatal(1, "DICT_SIZE=%0d %s: not ready after clear", DICT_SIZE, phase);
+        tick();
+        if ({req_ready, rsp_valid} !== 2'b10)
+            $fatal(1, "DICT_SIZE=%0d %s: stale response after clear", DICT_SIZE, phase);
+        check_counts("after clear");
+    endtask
+
+    task automatic test_clear();
+        int selected_key;
+        transact(0, '0);
+        clear_policy("ST_IDLE");
+
+        // Cancel a stalled response for free key 1.
+        transact(0, '0);
+        send_request(0, '0, selected_key, 3);
+        clear_policy("ST_RESPONSE");
+
+        // Cancel a hit at frequency 14 on the same edge as commit.
+        transact(0, '0);
+        repeat (13) transact(1, '0);
+        send_request(1, '0, selected_key);
+        accept_response(3);
+        clear_policy("ST_WAIT_COMMIT");
+
+        // The last physical row is the only minimum, including key 255 for DICT_SIZE=256.
+        repeat (DICT_SIZE) transact(0, '0);
+        for (int key = 0; key < DICT_SIZE - 1; key++)
+            transact(1, key_t'(key));
+        send_request(0, '0, selected_key, 2);
+        if (selected_key != DICT_SIZE - 1)
+            $fatal(1, "DICT_SIZE=%0d expected last row as victim", DICT_SIZE);
+        accept_response(2);
+        clear_policy("ST_WAIT_COMMIT");
+    endtask
+
+    task automatic test_frequency_examples();
+        // The LFU interface sees one hit for either KEY or REFRESH_SYNC.
+        transact(0, '0);
+        repeat (13) transact(1, '0);
+        if (dut.local_cnt[0] !== 4'd14) $fatal(1, "Expected count 14 before saturation");
+        transact(1, '0, 2, 3);
+        if (dut.local_cnt[0] !== 4'd15) $fatal(1, "Expected count 15 at saturation");
+        transact(1, '0);
+        if (dut.local_cnt[0] !== 4'd15) $fatal(1, "Counter wrapped after saturation");
+
+        if (DICT_SIZE == 4) begin
+            repeat (3) transact(0, '0);
+            repeat (2) transact(1, key_t'(1));
+            repeat (2) transact(1, key_t'(2));
+            repeat (7) transact(1, key_t'(3));
+            // [15, 3, 3, 8] -> [15, 1, 3, 8]. Row 0 occupies the low nibble.
+            transact(0, '0, 2, 3);
+            if (16'(dut.local_cnt) !== 16'h831F)
+                $fatal(1, "Tie between keys 1 and 2 must replace key 1");
+        end
+        clear_policy("ST_IDLE");
+
+        // Even when every row is saturated, a miss replaces row 0 with count 1.
+        repeat (DICT_SIZE) transact(0, '0);
+        for (int key = 0; key < DICT_SIZE; key++)
+            repeat (14) transact(1, key_t'(key));
+        transact(0, '0);
+        if (dut.local_cnt[0] !== 4'd1)
+            $fatal(1, "DICT_SIZE=%0d replacement inherited saturated count", DICT_SIZE);
+        clear_policy("ST_IDLE");
     endtask
 
     task automatic test_random_operations();
@@ -256,6 +349,8 @@ module tdl_lfu_policy_test #(
         done = 1'b0;
         reset_dut();
         test_reset_during_transaction();
+        test_clear();
+        test_frequency_examples();
 
         transact(1'b0, '0, 3, 2);
         repeat (DICT_SIZE - 1)
@@ -281,7 +376,7 @@ module tdl_lfu_policy_tb_top;
     timeunit 1ns;
     timeprecision 1ps;
 
-    logic [5:0] done;
+    logic [6:0] done;
     bit test_passed = 1'b0;
 
     tdl_lfu_policy_test #(.DICT_SIZE(2))   test_size_2   (.done(done[0]));
@@ -290,6 +385,7 @@ module tdl_lfu_policy_tb_top;
     tdl_lfu_policy_test #(.DICT_SIZE(17))  test_size_17  (.done(done[3]));
     tdl_lfu_policy_test #(.DICT_SIZE(255)) test_size_255 (.done(done[4]));
     tdl_lfu_policy_test #(.DICT_SIZE(256)) test_size_256 (.done(done[5]));
+    tdl_lfu_policy_test #(.DICT_SIZE(4))   test_size_4   (.done(done[6]));
 
     initial begin
         wait (&done);

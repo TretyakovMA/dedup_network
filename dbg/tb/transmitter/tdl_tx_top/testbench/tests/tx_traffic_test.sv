@@ -9,6 +9,9 @@ class tx_traffic_test extends tx_base_test;
 
     virtual function void setup_tx_config();
         string algo;
+        string sdr_speed;
+        string aging_period_mode;
+        string slru_thresh_mode;
 
         if ($value$plusargs("ALGO=%s", algo)) begin
             case (algo.toupper())
@@ -32,79 +35,105 @@ class tx_traffic_test extends tx_base_test;
         if($test$plusargs("AGING_DISABLE")) begin
             cfg.aging_disable = 1;
         end
-        if(!$value$plusargs("AGING_PERIOD=%0d", cfg.aging_period)) begin
-            cfg.aging_period = 16'h0400;
+        if ($value$plusargs("AGING_PERIOD=%s", aging_period_mode)) begin
+            case (aging_period_mode.toupper())
+                "OFF":        cfg.aging_period_mode = AGING_OFF;
+                "VERY_SHORT": cfg.aging_period_mode = AGING_VERY_SHORT;
+                "SHORT":      cfg.aging_period_mode = AGING_SHORT;
+                "MEDIUM":     cfg.aging_period_mode = AGING_MEDIUM;
+                "NORMAL":     cfg.aging_period_mode = AGING_NORMAL;
+                "LONG":       cfg.aging_period_mode = AGING_LONG;
+                default: `uvm_fatal(get_name(), $sformatf(
+                    "Invalid +AGING_PERIOD=%s. Expected OFF, VERY_SHORT, SHORT, MEDIUM, NORMAL or LONG",
+                    aging_period_mode))
+            endcase
         end
-        if(!$value$plusargs("SLRU_THRESH=%0d", cfg.slru_thresh)) begin
-            cfg.slru_thresh = 8'h40;
+        if ($value$plusargs("SLRU_THRESH=%s", slru_thresh_mode)) begin
+            case (slru_thresh_mode.toupper())
+                "TINY":     cfg.slru_thresh_mode = SLRU_TINY;
+                "SMALL":    cfg.slru_thresh_mode = SLRU_SMALL;
+                "NORMAL":   cfg.slru_thresh_mode = SLRU_NORMAL;
+                "BALANCED": cfg.slru_thresh_mode = SLRU_BALANCED;
+                "LARGE":    cfg.slru_thresh_mode = SLRU_LARGE;
+                default: `uvm_fatal(get_name(), $sformatf(
+                    "Invalid +SLRU_THRESH=%s. Expected TINY, SMALL, NORMAL, BALANCED or LARGE", slru_thresh_mode))
+            endcase
         end
-        if(!$value$plusargs("SDR_CLK_DIV=%0d", cfg.sdr_clk_div)) begin
-            cfg.sdr_clk_div = 16'd20;
+        if ($value$plusargs("SDR_SPEED=%s", sdr_speed)) begin
+            case (sdr_speed.toupper())
+                "VERY_SLOW": cfg.sdr_speed = VERY_SLOW;
+                "SLOW":      cfg.sdr_speed = SLOW;
+                "MEDIUM":    cfg.sdr_speed = MEDIUM;
+                "FAST":      cfg.sdr_speed = FAST;
+                "VERY_FAST": cfg.sdr_speed = VERY_FAST;
+                default: `uvm_fatal(get_name(), $sformatf(
+                    "Invalid +SDR_SPEED=%s. Expected VERY_SLOW, SLOW, MEDIUM, FAST or VERY_FAST", sdr_speed))
+            endcase
         end
-        if(!$value$plusargs("HIT_RATE_THRESH=%0d", cfg.hit_rate_thresh)) begin
-            cfg.hit_rate_thresh = 8'h80;
-        end
+        if ($test$plusargs("I2C_FAST_DEBUG")) begin
+            cfg.i2c_fast_debug = 1;
+            cfg.sdr_speed      = FAST;
+        end 
 
-        if (cfg.algo_sel == POLICY_SLRU && !(int'(cfg.slru_thresh) inside {[1:TX_DICT_SIZE-1]}))
-            `uvm_fatal(get_name(), $sformatf(
-                "Invalid +SLRU_THRESH=%0d for SLRU. Expected 1..%0d", cfg.slru_thresh, TX_DICT_SIZE-1))
-
+        cfg.i2c_en = 1'b1;
+        if ($test$plusargs("REFRESH_EN")) begin
+            cfg.refresh_en = 1;
+            cfg.refresh_period = 2'b01; // P=8
+        end
+        cfg.enable_drive_nack    = $test$plusargs("DRIVE_NACK");
+        cfg.enable_stretch_scl   = $test$plusargs("STRETCH_SCL");
+        cfg.enable_drive_timeout = $test$plusargs("DRIVE_TIMEOUT");
         if(!cfg.randomize() with {
-            //irq_fifo_overflow_en == 1'b0;
-            irq_aging_event_en   == 1'b0;
-            irq_high_hit_rate_en == 1'b0;
-            irq_spi_addr_err_en  == 1'b0;
+            i2c_sensor_addrs.size() == 4;
+            irq_fifo_overflow_en    == 0;
+            irq_aging_event_en      == 0;
+            irq_spi_addr_err_en     == 0;
+            irq_i2c_nack_en         == 1;
         }) begin
             `uvm_fatal(get_name(), "Failed to randomize TX configuration")
         end
     endfunction: setup_tx_config
 
+    virtual task run_phase(uvm_phase phase);
+        super.run_phase(phase);
+
+        fork
+            begin
+                tx_i2c_rsp_seq rsp_seq = tx_i2c_rsp_seq::type_id::create("rsp_seq");
+
+                if (cfg.i2c_fast_debug) begin
+                    if(cfg.i2c_poll_period != 0)
+                        rsp_seq.temp_conversion_period = cfg.i2c_poll_period * 10ms;
+                    else
+                        rsp_seq.temp_conversion_period = 10ms;
+                end
+
+                if ($test$plusargs("REFRESH_EN"))
+                    rsp_seq.temp_hold_probability_pct = 100;
+                else if ($test$plusargs("TEMP_HOLD_HIGH"))
+                    rsp_seq.temp_hold_probability_pct = $urandom_range(100, 90);
+                else if ($test$plusargs("TEMP_HOLD_MEDIUM"))
+                    rsp_seq.temp_hold_probability_pct = $urandom_range(80, 70);
+                else if ($test$plusargs("TEMP_HOLD_LOW"))
+                    rsp_seq.temp_hold_probability_pct = $urandom_range(60, 50);
+
+                `uvm_info(get_name(), $sformatf("I2C temperature hold probability = %0d%%, conversion period = %0d ms",
+                    rsp_seq.temp_hold_probability_pct, int'(rsp_seq.temp_conversion_period / 1ms)), UVM_LOW)
+                rsp_seq.start(env.i2c_agent_h.sequencer);
+            end
+        join_none
+    endtask: run_phase
+
     virtual task main_phase(uvm_phase phase);
-        tx_axis_traffic_seq main_seq;
-        bit dense_traffic;
+        tx_sdr_traffic_seq traffic_seq;
 
         super.main_phase(phase);
         phase.raise_objection(this);
 
-        main_seq = tx_axis_traffic_seq::type_id::create("main_seq");
-        dense_traffic = $test$plusargs("DENSE_TRAFFIC");
-
-        if (dense_traffic) begin
-            main_seq.words_per_burst = $urandom_range(5 * TX_INPUT_FIFO_DEPTH, 3 * TX_INPUT_FIFO_DEPTH);
-        end
-        if($test$plusargs("LONG_TRAFFIC")) begin
-            main_seq.num_bursts = $urandom_range(40, 24);
-        end
-        if($test$plusargs("LARGE_PAYLOAD_POOL")) begin
-            main_seq.payload_pick_pct = $urandom_range(100, 70);
-        end
-        if($test$plusargs("SMALL_PAYLOAD_POOL")) begin
-            main_seq.payload_pick_pct = $urandom_range(30, 0);
-        end
-        if($test$plusargs("LARGE_PAYLOAD_SIZE")) begin
-            main_seq.payloads_size = $urandom_range(3 * TX_DICT_SIZE, TX_DICT_SIZE);
-        end
-        if($test$plusargs("SMALL_PAYLOAD_SIZE")) begin
-            main_seq.payloads_size = $urandom_range(TX_DICT_SIZE / 2 + 1, 1);
-        end
-        if($test$plusargs("NO_WAIT_IDLE_BETWEEN_BURSTS")) begin
-            main_seq.wait_idle_between_bursts = 0;
-        end
-        
-
-        main_seq.inter_word_gap_clk_cycles  = dense_traffic ? 0 : $urandom_range(6, 2);
-        main_seq.inter_burst_gap_sdr_cycles = dense_traffic ? 0 : $urandom_range(250, 150);
-        
-        
-
-        `uvm_info(get_name(), $sformatf(
-            {"AXI traffic words_per_burst=%0d num_bursts=%0d payloads_size=%0d payload_pick_pct=%0d",
-             " inter_word_gap_clk_cycles=%0d inter_burst_gap_sdr_cycles=%0d wait_idle_between_bursts=%0b"
-            },
-            main_seq.words_per_burst, main_seq.num_bursts, main_seq.payloads_size, main_seq.payload_pick_pct,
-            main_seq.inter_word_gap_clk_cycles, main_seq.inter_burst_gap_sdr_cycles, main_seq.wait_idle_between_bursts), UVM_LOW)
-
-        main_seq.start(env.axis_agent_h.sequencer);
+        traffic_seq = tx_sdr_traffic_seq::type_id::create("traffic_seq");
+        if ($test$plusargs("REFRESH_EN"))
+            traffic_seq.frame_count = 9 * cfg.i2c_sensor_addrs.size();
+        traffic_seq.start(env.sdr_agent_h.sequencer);
 
         phase.drop_objection(this);
     endtask: main_phase

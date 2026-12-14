@@ -7,8 +7,6 @@ class sdr_agent extends uvm_agent;
         super.new(name, parent);
     endfunction
 
-    typedef uvm_sequencer #(sdr_ready_item) sdr_sequencer;
-
     sdr_sequencer sequencer;
     sdr_monitor   monitor;
     sdr_driver    driver;
@@ -31,8 +29,10 @@ class sdr_agent extends uvm_agent;
 
     function void connect_phase(uvm_phase phase);
         super.connect_phase(phase);
-        if (get_is_active() == UVM_ACTIVE)
+        if (get_is_active() == UVM_ACTIVE) begin
+            monitor.ap.connect(sequencer.tr_fifo.analysis_export);
             driver.seq_item_port.connect(sequencer.seq_item_export);
+        end
     endfunction
 endclass
 `endif

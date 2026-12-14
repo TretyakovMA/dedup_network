@@ -1,0 +1,4 @@
+$(RTL_PATH)/transmitter/tdl_i2c_pkg.sv
+$(RTL_PATH)/transmitter/tdl_i2c_master.sv
+$(RTL_PATH)/transmitter/tdl_lm75a_reader.sv
+$(TB_TOP_PATH)/tdl_lm75a_reader_tb_top.sv

@@ -1,4 +1,7 @@
 $(RTL_PATH)/gen/tx_regs_pkg.sv
 $(RTL_PATH)/gen/tx_regs.sv
 $(RTL_PATH)/transmitter/spi_tx_regs_wrapper.sv
+$(RTL_PATH)/transmitter/tdl_tx_reset_ctrl.sv
+$(RTL_PATH)/transmitter/tdl_tx_pkg.sv
+$(RTL_PATH)/transmitter/tdl_tx_stats.sv
 $(TB_TOP_PATH)/spi_tx_regs_wrapper_protocol_tb_top.sv

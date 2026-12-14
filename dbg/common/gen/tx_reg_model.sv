@@ -8,7 +8,8 @@ package tx_reg_model;
     class tx_regs__ctrl_reg_t extends uvm_reg;
         rand uvm_reg_field tx_en;
         rand uvm_reg_field bypass_en;
-        rand uvm_reg_field soft_reset;
+        rand uvm_reg_field refresh_en;
+        rand uvm_reg_field refresh_period;
         rand uvm_reg_field reserved;
 
         function new(string name = "tx_regs__ctrl_reg_t");
@@ -17,13 +18,15 @@ package tx_reg_model;
 
         virtual function void build();
             this.tx_en = new("tx_en");
-            this.tx_en.configure(this, 1, 0, "RW", 0, 'h0, 1, 1, 0);
+            this.tx_en.configure(this, 1, 0, "RW", 1, 'h0, 1, 1, 0);
             this.bypass_en = new("bypass_en");
             this.bypass_en.configure(this, 1, 1, "RW", 0, 'h0, 1, 1, 0);
-            this.soft_reset = new("soft_reset");
-            this.soft_reset.configure(this, 1, 2, "RW", 0, 'h0, 1, 1, 0);
+            this.refresh_en = new("refresh_en");
+            this.refresh_en.configure(this, 1, 2, "RW", 0, 'h0, 1, 1, 0);
+            this.refresh_period = new("refresh_period");
+            this.refresh_period.configure(this, 2, 3, "RW", 0, 'h0, 1, 1, 0);
             this.reserved = new("reserved");
-            this.reserved.configure(this, 5, 3, "RW", 0, 'h0, 1, 1, 0);
+            this.reserved.configure(this, 3, 5, "RO", 0, 'h0, 1, 1, 0);
         endfunction : build
     endclass : tx_regs__ctrl_reg_t
 
@@ -32,6 +35,7 @@ package tx_reg_model;
         rand uvm_reg_field algo_sel;
         rand uvm_reg_field cu_disable;
         rand uvm_reg_field aging_disable;
+        rand uvm_reg_field bf_en;
         rand uvm_reg_field reserved;
 
         function new(string name = "tx_regs__mode_reg_t");
@@ -45,8 +49,10 @@ package tx_reg_model;
             this.cu_disable.configure(this, 1, 2, "RW", 0, 'h0, 1, 1, 0);
             this.aging_disable = new("aging_disable");
             this.aging_disable.configure(this, 1, 3, "RW", 0, 'h0, 1, 1, 0);
+            this.bf_en = new("bf_en");
+            this.bf_en.configure(this, 1, 4, "RW", 0, 'h1, 1, 1, 0);
             this.reserved = new("reserved");
-            this.reserved.configure(this, 4, 4, "RW", 0, 'h0, 1, 1, 0);
+            this.reserved.configure(this, 3, 5, "RO", 0, 'h0, 1, 1, 0);
         endfunction : build
     endclass : tx_regs__mode_reg_t
 
@@ -78,29 +84,6 @@ package tx_reg_model;
         endfunction : build
     endclass : tx_regs__aging_period_hi_t
 
-    // reg - tx_regs::bf_ctrl_reg_t
-    class tx_regs__bf_ctrl_reg_t extends uvm_reg;
-        rand uvm_reg_field bf_en;
-        rand uvm_reg_field force_rotate;
-        rand uvm_reg_field bf_reset;
-        rand uvm_reg_field reserved;
-
-        function new(string name = "tx_regs__bf_ctrl_reg_t");
-            super.new(name, 8, UVM_NO_COVERAGE);
-        endfunction : new
-
-        virtual function void build();
-            this.bf_en = new("bf_en");
-            this.bf_en.configure(this, 1, 0, "RW", 0, 'h1, 1, 1, 0);
-            this.force_rotate = new("force_rotate");
-            this.force_rotate.configure(this, 1, 1, "WO", 1, 'h0, 1, 1, 0);
-            this.bf_reset = new("bf_reset");
-            this.bf_reset.configure(this, 1, 2, "WO", 1, 'h0, 1, 1, 0);
-            this.reserved = new("reserved");
-            this.reserved.configure(this, 5, 3, "RW", 0, 'h0, 1, 1, 0);
-        endfunction : build
-    endclass : tx_regs__bf_ctrl_reg_t
-
     // reg - tx_regs::slru_cfg_reg_t
     class tx_regs__slru_cfg_reg_t extends uvm_reg;
         rand uvm_reg_field slru_thresh;
@@ -117,8 +100,9 @@ package tx_reg_model;
 
     // reg - tx_regs::cmd_reg_t
     class tx_regs__cmd_reg_t extends uvm_reg;
-        rand uvm_reg_field flush_dict_cmd;
+        rand uvm_reg_field soft_reset;
         rand uvm_reg_field clr_counters_cmd;
+        rand uvm_reg_field force_reset;
         rand uvm_reg_field reserved;
 
         function new(string name = "tx_regs__cmd_reg_t");
@@ -126,12 +110,14 @@ package tx_reg_model;
         endfunction : new
 
         virtual function void build();
-            this.flush_dict_cmd = new("flush_dict_cmd");
-            this.flush_dict_cmd.configure(this, 1, 0, "WO", 1, 'h0, 1, 1, 0);
+            this.soft_reset = new("soft_reset");
+            this.soft_reset.configure(this, 1, 0, "W1S", 1, 'h0, 1, 1, 0);
             this.clr_counters_cmd = new("clr_counters_cmd");
             this.clr_counters_cmd.configure(this, 1, 1, "WO", 1, 'h0, 1, 1, 0);
+            this.force_reset = new("force_reset");
+            this.force_reset.configure(this, 1, 2, "WO", 1, 'h0, 1, 1, 0);
             this.reserved = new("reserved");
-            this.reserved.configure(this, 6, 2, "RW", 0, 'h0, 1, 1, 0);
+            this.reserved.configure(this, 5, 3, "RO", 0, 'h0, 1, 1, 0);
         endfunction : build
     endclass : tx_regs__cmd_reg_t
 
@@ -140,8 +126,7 @@ package tx_reg_model;
         rand uvm_reg_field in_fifo_empty;
         rand uvm_reg_field in_fifo_full;
         rand uvm_reg_field tx_busy;
-        rand uvm_reg_field flush_busy;
-        rand uvm_reg_field reset_busy;
+        rand uvm_reg_field reserved;
 
         function new(string name = "tx_regs__status_reg_t");
             super.new(name, 8, UVM_NO_COVERAGE);
@@ -154,23 +139,20 @@ package tx_reg_model;
             this.in_fifo_full.configure(this, 1, 1, "RO", 1, 'h0, 1, 1, 0);
             this.tx_busy = new("tx_busy");
             this.tx_busy.configure(this, 1, 2, "RO", 1, 'h0, 1, 1, 0);
-            this.flush_busy = new("flush_busy");
-            this.flush_busy.configure(this, 1, 3, "RO", 1, 'h0, 1, 1, 0);
-            this.reset_busy = new("reset_busy");
-            this.reset_busy.configure(this, 1, 4, "RO", 1, 'h0, 1, 1, 0);
+            this.reserved = new("reserved");
+            this.reserved.configure(this, 5, 3, "RO", 0, 'h0, 1, 1, 0);
         endfunction : build
     endclass : tx_regs__status_reg_t
 
     // reg - tx_regs::int_enable_reg_t
     class tx_regs__int_enable_reg_t extends uvm_reg;
         rand uvm_reg_field fifo_overflow;
-        rand uvm_reg_field reserved_1;
         rand uvm_reg_field aging_event;
-        rand uvm_reg_field high_hit_rate;
         rand uvm_reg_field spi_addr_err;
         rand uvm_reg_field i2c_nack;
         rand uvm_reg_field i2c_timeout;
         rand uvm_reg_field i2c_bus_err;
+        rand uvm_reg_field reserved;
 
         function new(string name = "tx_regs__int_enable_reg_t");
             super.new(name, 8, UVM_NO_COVERAGE);
@@ -179,33 +161,30 @@ package tx_reg_model;
         virtual function void build();
             this.fifo_overflow = new("fifo_overflow");
             this.fifo_overflow.configure(this, 1, 0, "RW", 0, 'h0, 1, 1, 0);
-            this.reserved_1 = new("reserved_1");
-            this.reserved_1.configure(this, 1, 1, "RW", 0, 'h0, 1, 1, 0);
             this.aging_event = new("aging_event");
-            this.aging_event.configure(this, 1, 2, "RW", 0, 'h0, 1, 1, 0);
-            this.high_hit_rate = new("high_hit_rate");
-            this.high_hit_rate.configure(this, 1, 3, "RW", 0, 'h0, 1, 1, 0);
+            this.aging_event.configure(this, 1, 1, "RW", 0, 'h0, 1, 1, 0);
             this.spi_addr_err = new("spi_addr_err");
-            this.spi_addr_err.configure(this, 1, 4, "RW", 0, 'h0, 1, 1, 0);
+            this.spi_addr_err.configure(this, 1, 2, "RW", 0, 'h0, 1, 1, 0);
             this.i2c_nack = new("i2c_nack");
-            this.i2c_nack.configure(this, 1, 5, "RW", 0, 'h0, 1, 1, 0);
+            this.i2c_nack.configure(this, 1, 3, "RW", 0, 'h0, 1, 1, 0);
             this.i2c_timeout = new("i2c_timeout");
-            this.i2c_timeout.configure(this, 1, 6, "RW", 0, 'h0, 1, 1, 0);
+            this.i2c_timeout.configure(this, 1, 4, "RW", 0, 'h0, 1, 1, 0);
             this.i2c_bus_err = new("i2c_bus_err");
-            this.i2c_bus_err.configure(this, 1, 7, "RW", 0, 'h0, 1, 1, 0);
+            this.i2c_bus_err.configure(this, 1, 5, "RW", 0, 'h0, 1, 1, 0);
+            this.reserved = new("reserved");
+            this.reserved.configure(this, 2, 6, "RO", 0, 'h0, 1, 1, 0);
         endfunction : build
     endclass : tx_regs__int_enable_reg_t
 
     // reg - tx_regs::int_status_reg_t
     class tx_regs__int_status_reg_t extends uvm_reg;
         rand uvm_reg_field fifo_overflow;
-        rand uvm_reg_field reserved_1;
         rand uvm_reg_field aging_event;
-        rand uvm_reg_field high_hit_rate;
         rand uvm_reg_field spi_addr_err;
         rand uvm_reg_field i2c_nack;
         rand uvm_reg_field i2c_timeout;
         rand uvm_reg_field i2c_bus_err;
+        rand uvm_reg_field reserved;
 
         function new(string name = "tx_regs__int_status_reg_t");
             super.new(name, 8, UVM_NO_COVERAGE);
@@ -214,59 +193,20 @@ package tx_reg_model;
         virtual function void build();
             this.fifo_overflow = new("fifo_overflow");
             this.fifo_overflow.configure(this, 1, 0, "W1C", 1, 'h0, 1, 1, 0);
-            this.reserved_1 = new("reserved_1");
-            this.reserved_1.configure(this, 1, 1, "RW", 0, 'h0, 1, 1, 0);
             this.aging_event = new("aging_event");
-            this.aging_event.configure(this, 1, 2, "W1C", 1, 'h0, 1, 1, 0);
-            this.high_hit_rate = new("high_hit_rate");
-            this.high_hit_rate.configure(this, 1, 3, "W1C", 1, 'h0, 1, 1, 0);
+            this.aging_event.configure(this, 1, 1, "W1C", 1, 'h0, 1, 1, 0);
             this.spi_addr_err = new("spi_addr_err");
-            this.spi_addr_err.configure(this, 1, 4, "W1C", 1, 'h0, 1, 1, 0);
+            this.spi_addr_err.configure(this, 1, 2, "W1C", 1, 'h0, 1, 1, 0);
             this.i2c_nack = new("i2c_nack");
-            this.i2c_nack.configure(this, 1, 5, "W1C", 1, 'h0, 1, 1, 0);
+            this.i2c_nack.configure(this, 1, 3, "RO", 1, 'h0, 1, 1, 0);
             this.i2c_timeout = new("i2c_timeout");
-            this.i2c_timeout.configure(this, 1, 6, "W1C", 1, 'h0, 1, 1, 0);
+            this.i2c_timeout.configure(this, 1, 4, "RO", 1, 'h0, 1, 1, 0);
             this.i2c_bus_err = new("i2c_bus_err");
-            this.i2c_bus_err.configure(this, 1, 7, "W1C", 1, 'h0, 1, 1, 0);
+            this.i2c_bus_err.configure(this, 1, 5, "W1C", 1, 'h0, 1, 1, 0);
+            this.reserved = new("reserved");
+            this.reserved.configure(this, 2, 6, "RO", 0, 'h0, 1, 1, 0);
         endfunction : build
     endclass : tx_regs__int_status_reg_t
-
-    // reg - tx_regs::crc_cfg_reg_t
-    class tx_regs__crc_cfg_reg_t extends uvm_reg;
-        rand uvm_reg_field crc_en;
-        rand uvm_reg_field crc_mode;
-        rand uvm_reg_field block_size;
-        rand uvm_reg_field reserved;
-
-        function new(string name = "tx_regs__crc_cfg_reg_t");
-            super.new(name, 8, UVM_NO_COVERAGE);
-        endfunction : new
-
-        virtual function void build();
-            this.crc_en = new("crc_en");
-            this.crc_en.configure(this, 1, 0, "RW", 0, 'h1, 1, 1, 0);
-            this.crc_mode = new("crc_mode");
-            this.crc_mode.configure(this, 2, 1, "RW", 0, 'h0, 1, 1, 0);
-            this.block_size = new("block_size");
-            this.block_size.configure(this, 3, 3, "RW", 0, 'h0, 1, 1, 0);
-            this.reserved = new("reserved");
-            this.reserved.configure(this, 2, 6, "RW", 0, 'h0, 1, 1, 0);
-        endfunction : build
-    endclass : tx_regs__crc_cfg_reg_t
-
-    // reg - tx_regs::hit_rate_thresh_reg_t
-    class tx_regs__hit_rate_thresh_reg_t extends uvm_reg;
-        rand uvm_reg_field thresh_val;
-
-        function new(string name = "tx_regs__hit_rate_thresh_reg_t");
-            super.new(name, 8, UVM_NO_COVERAGE);
-        endfunction : new
-
-        virtual function void build();
-            this.thresh_val = new("thresh_val");
-            this.thresh_val.configure(this, 8, 0, "RW", 0, 'h80, 1, 1, 0);
-        endfunction : build
-    endclass : tx_regs__hit_rate_thresh_reg_t
 
     // reg - tx_regs::cnt_32_t
     class tx_regs__cnt_32_t extends uvm_reg;
@@ -324,7 +264,7 @@ package tx_reg_model;
             this.i2c_en = new("i2c_en");
             this.i2c_en.configure(this, 1, 0, "RW", 0, 'h0, 1, 1, 0);
             this.poll_en = new("poll_en");
-            this.poll_en.configure(this, 1, 1, "RW", 0, 'h0, 1, 1, 0);
+            this.poll_en.configure(this, 1, 1, "RW", 1, 'h0, 1, 1, 0);
             this.reserved = new("reserved");
             this.reserved.configure(this, 6, 2, "RW", 0, 'h0, 1, 1, 0);
         endfunction : build
@@ -429,24 +369,71 @@ package tx_reg_model;
         endfunction : build
     endclass : tx_regs__i2c_timeout_reg_t
 
+    // reg - tx_regs::i2c_poll_period_reg_t
+    class tx_regs__i2c_poll_period_reg_t extends uvm_reg;
+        rand uvm_reg_field period;
+
+        function new(string name = "tx_regs__i2c_poll_period_reg_t");
+            super.new(name, 8, UVM_NO_COVERAGE);
+        endfunction : new
+
+        virtual function void build();
+            this.period = new("period");
+            this.period.configure(this, 8, 0, "RW", 0, 'h14, 1, 1, 0);
+        endfunction : build
+    endclass : tx_regs__i2c_poll_period_reg_t
+
+    // reg - tx_regs::i2c_sensor_err_reg_t
+    class tx_regs__i2c_sensor_err_reg_t extends uvm_reg;
+        rand uvm_reg_field nack_0;
+        rand uvm_reg_field nack_1;
+        rand uvm_reg_field nack_2;
+        rand uvm_reg_field nack_3;
+        rand uvm_reg_field timeout_0;
+        rand uvm_reg_field timeout_1;
+        rand uvm_reg_field timeout_2;
+        rand uvm_reg_field timeout_3;
+
+        function new(string name = "tx_regs__i2c_sensor_err_reg_t");
+            super.new(name, 8, UVM_NO_COVERAGE);
+        endfunction : new
+
+        virtual function void build();
+            this.nack_0 = new("nack_0");
+            this.nack_0.configure(this, 1, 0, "W1C", 1, 'h0, 1, 1, 0);
+            this.nack_1 = new("nack_1");
+            this.nack_1.configure(this, 1, 1, "W1C", 1, 'h0, 1, 1, 0);
+            this.nack_2 = new("nack_2");
+            this.nack_2.configure(this, 1, 2, "W1C", 1, 'h0, 1, 1, 0);
+            this.nack_3 = new("nack_3");
+            this.nack_3.configure(this, 1, 3, "W1C", 1, 'h0, 1, 1, 0);
+            this.timeout_0 = new("timeout_0");
+            this.timeout_0.configure(this, 1, 4, "W1C", 1, 'h0, 1, 1, 0);
+            this.timeout_1 = new("timeout_1");
+            this.timeout_1.configure(this, 1, 5, "W1C", 1, 'h0, 1, 1, 0);
+            this.timeout_2 = new("timeout_2");
+            this.timeout_2.configure(this, 1, 6, "W1C", 1, 'h0, 1, 1, 0);
+            this.timeout_3 = new("timeout_3");
+            this.timeout_3.configure(this, 1, 7, "W1C", 1, 'h0, 1, 1, 0);
+        endfunction : build
+    endclass : tx_regs__i2c_sensor_err_reg_t
+
     // addrmap - tx_regs
     class tx_regs extends uvm_reg_block;
         rand tx_regs__ctrl_reg_t CTRL_REG;
         rand tx_regs__mode_reg_t MODE_REG;
         rand tx_regs__aging_period_lo_t AGING_PERIOD_LO;
         rand tx_regs__aging_period_hi_t AGING_PERIOD_HI;
-        rand tx_regs__bf_ctrl_reg_t BF_CTRL_REG;
         rand tx_regs__slru_cfg_reg_t SLRU_CFG_REG;
         rand tx_regs__cmd_reg_t CMD_REG;
         rand tx_regs__status_reg_t STATUS_REG;
         rand tx_regs__int_enable_reg_t INT_ENABLE_REG;
         rand tx_regs__int_status_reg_t INT_STATUS_REG;
-        rand tx_regs__crc_cfg_reg_t CRC_CFG_REG;
-        rand tx_regs__hit_rate_thresh_reg_t HIT_RATE_THRESH_REG;
         rand tx_regs__cnt_32_t CNT_TOTAL_WORDS;
         rand tx_regs__cnt_32_t CNT_KEY_FRAMES;
         rand tx_regs__cnt_32_t CNT_RAW_FRAMES;
         rand tx_regs__cnt_32_t CNT_SYNC_FRAMES;
+        rand tx_regs__cnt_32_t CNT_REFRESH_FRAMES;
         rand tx_regs__cnt_32_t CNT_BF_FILTERED;
         rand tx_regs__sdr_clk_div_lo_t SDR_CLK_DIV_LO;
         rand tx_regs__sdr_clk_div_hi_t SDR_CLK_DIV_HI;
@@ -460,6 +447,8 @@ package tx_reg_model;
         rand tx_regs__i2c_sensor_addr_t I2C_SENSOR_ADDR3;
         rand tx_regs__i2c_status_reg_t I2C_STATUS_REG;
         rand tx_regs__i2c_timeout_reg_t I2C_TIMEOUT_REG;
+        rand tx_regs__i2c_poll_period_reg_t I2C_POLL_PERIOD_REG;
+        rand tx_regs__i2c_sensor_err_reg_t I2C_SENSOR_ERR_REG;
 
         function new(string name = "tx_regs");
             super.new(name);
@@ -487,131 +476,131 @@ package tx_reg_model;
 
             this.AGING_PERIOD_HI.build();
             this.default_map.add_reg(this.AGING_PERIOD_HI, 'h3);
-            this.BF_CTRL_REG = new("BF_CTRL_REG");
-            this.BF_CTRL_REG.configure(this);
-
-            this.BF_CTRL_REG.build();
-            this.default_map.add_reg(this.BF_CTRL_REG, 'h4);
             this.SLRU_CFG_REG = new("SLRU_CFG_REG");
             this.SLRU_CFG_REG.configure(this);
 
             this.SLRU_CFG_REG.build();
-            this.default_map.add_reg(this.SLRU_CFG_REG, 'h5);
+            this.default_map.add_reg(this.SLRU_CFG_REG, 'h4);
             this.CMD_REG = new("CMD_REG");
             this.CMD_REG.configure(this);
 
             this.CMD_REG.build();
-            this.default_map.add_reg(this.CMD_REG, 'h6);
+            this.default_map.add_reg(this.CMD_REG, 'h5);
             this.STATUS_REG = new("STATUS_REG");
             this.STATUS_REG.configure(this);
 
             this.STATUS_REG.build();
-            this.default_map.add_reg(this.STATUS_REG, 'h7);
+            this.default_map.add_reg(this.STATUS_REG, 'h6);
             this.INT_ENABLE_REG = new("INT_ENABLE_REG");
             this.INT_ENABLE_REG.configure(this);
 
             this.INT_ENABLE_REG.build();
-            this.default_map.add_reg(this.INT_ENABLE_REG, 'h8);
+            this.default_map.add_reg(this.INT_ENABLE_REG, 'h7);
             this.INT_STATUS_REG = new("INT_STATUS_REG");
             this.INT_STATUS_REG.configure(this);
 
             this.INT_STATUS_REG.build();
-            this.default_map.add_reg(this.INT_STATUS_REG, 'h9);
-            this.CRC_CFG_REG = new("CRC_CFG_REG");
-            this.CRC_CFG_REG.configure(this);
-
-            this.CRC_CFG_REG.build();
-            this.default_map.add_reg(this.CRC_CFG_REG, 'ha);
-            this.HIT_RATE_THRESH_REG = new("HIT_RATE_THRESH_REG");
-            this.HIT_RATE_THRESH_REG.configure(this);
-
-            this.HIT_RATE_THRESH_REG.build();
-            this.default_map.add_reg(this.HIT_RATE_THRESH_REG, 'hb);
+            this.default_map.add_reg(this.INT_STATUS_REG, 'h8);
             this.CNT_TOTAL_WORDS = new("CNT_TOTAL_WORDS");
             this.CNT_TOTAL_WORDS.configure(this);
 
             this.CNT_TOTAL_WORDS.build();
-            this.default_map.add_reg(this.CNT_TOTAL_WORDS, 'hc);
+            this.default_map.add_reg(this.CNT_TOTAL_WORDS, 'h9);
             this.CNT_KEY_FRAMES = new("CNT_KEY_FRAMES");
             this.CNT_KEY_FRAMES.configure(this);
 
             this.CNT_KEY_FRAMES.build();
-            this.default_map.add_reg(this.CNT_KEY_FRAMES, 'h10);
+            this.default_map.add_reg(this.CNT_KEY_FRAMES, 'hd);
             this.CNT_RAW_FRAMES = new("CNT_RAW_FRAMES");
             this.CNT_RAW_FRAMES.configure(this);
 
             this.CNT_RAW_FRAMES.build();
-            this.default_map.add_reg(this.CNT_RAW_FRAMES, 'h14);
+            this.default_map.add_reg(this.CNT_RAW_FRAMES, 'h11);
             this.CNT_SYNC_FRAMES = new("CNT_SYNC_FRAMES");
             this.CNT_SYNC_FRAMES.configure(this);
 
             this.CNT_SYNC_FRAMES.build();
-            this.default_map.add_reg(this.CNT_SYNC_FRAMES, 'h18);
+            this.default_map.add_reg(this.CNT_SYNC_FRAMES, 'h15);
+            this.CNT_REFRESH_FRAMES = new("CNT_REFRESH_FRAMES");
+            this.CNT_REFRESH_FRAMES.configure(this);
+
+            this.CNT_REFRESH_FRAMES.build();
+            this.default_map.add_reg(this.CNT_REFRESH_FRAMES, 'h19);
             this.CNT_BF_FILTERED = new("CNT_BF_FILTERED");
             this.CNT_BF_FILTERED.configure(this);
 
             this.CNT_BF_FILTERED.build();
-            this.default_map.add_reg(this.CNT_BF_FILTERED, 'h1c);
+            this.default_map.add_reg(this.CNT_BF_FILTERED, 'h1d);
             this.SDR_CLK_DIV_LO = new("SDR_CLK_DIV_LO");
             this.SDR_CLK_DIV_LO.configure(this);
 
             this.SDR_CLK_DIV_LO.build();
-            this.default_map.add_reg(this.SDR_CLK_DIV_LO, 'h20);
+            this.default_map.add_reg(this.SDR_CLK_DIV_LO, 'h21);
             this.SDR_CLK_DIV_HI = new("SDR_CLK_DIV_HI");
             this.SDR_CLK_DIV_HI.configure(this);
 
             this.SDR_CLK_DIV_HI.build();
-            this.default_map.add_reg(this.SDR_CLK_DIV_HI, 'h21);
+            this.default_map.add_reg(this.SDR_CLK_DIV_HI, 'h22);
             this.I2C_CTRL_REG = new("I2C_CTRL_REG");
             this.I2C_CTRL_REG.configure(this);
 
             this.I2C_CTRL_REG.build();
-            this.default_map.add_reg(this.I2C_CTRL_REG, 'h22);
+            this.default_map.add_reg(this.I2C_CTRL_REG, 'h23);
             this.I2C_CLK_DIV_LO = new("I2C_CLK_DIV_LO");
             this.I2C_CLK_DIV_LO.configure(this);
 
             this.I2C_CLK_DIV_LO.build();
-            this.default_map.add_reg(this.I2C_CLK_DIV_LO, 'h23);
+            this.default_map.add_reg(this.I2C_CLK_DIV_LO, 'h24);
             this.I2C_CLK_DIV_HI = new("I2C_CLK_DIV_HI");
             this.I2C_CLK_DIV_HI.configure(this);
 
             this.I2C_CLK_DIV_HI.build();
-            this.default_map.add_reg(this.I2C_CLK_DIV_HI, 'h24);
+            this.default_map.add_reg(this.I2C_CLK_DIV_HI, 'h25);
             this.I2C_SENSOR_EN = new("I2C_SENSOR_EN");
             this.I2C_SENSOR_EN.configure(this);
 
             this.I2C_SENSOR_EN.build();
-            this.default_map.add_reg(this.I2C_SENSOR_EN, 'h25);
+            this.default_map.add_reg(this.I2C_SENSOR_EN, 'h26);
             this.I2C_SENSOR_ADDR0 = new("I2C_SENSOR_ADDR0");
             this.I2C_SENSOR_ADDR0.configure(this);
 
             this.I2C_SENSOR_ADDR0.build();
-            this.default_map.add_reg(this.I2C_SENSOR_ADDR0, 'h26);
+            this.default_map.add_reg(this.I2C_SENSOR_ADDR0, 'h27);
             this.I2C_SENSOR_ADDR1 = new("I2C_SENSOR_ADDR1");
             this.I2C_SENSOR_ADDR1.configure(this);
 
             this.I2C_SENSOR_ADDR1.build();
-            this.default_map.add_reg(this.I2C_SENSOR_ADDR1, 'h27);
+            this.default_map.add_reg(this.I2C_SENSOR_ADDR1, 'h28);
             this.I2C_SENSOR_ADDR2 = new("I2C_SENSOR_ADDR2");
             this.I2C_SENSOR_ADDR2.configure(this);
 
             this.I2C_SENSOR_ADDR2.build();
-            this.default_map.add_reg(this.I2C_SENSOR_ADDR2, 'h28);
+            this.default_map.add_reg(this.I2C_SENSOR_ADDR2, 'h29);
             this.I2C_SENSOR_ADDR3 = new("I2C_SENSOR_ADDR3");
             this.I2C_SENSOR_ADDR3.configure(this);
 
             this.I2C_SENSOR_ADDR3.build();
-            this.default_map.add_reg(this.I2C_SENSOR_ADDR3, 'h29);
+            this.default_map.add_reg(this.I2C_SENSOR_ADDR3, 'h2a);
             this.I2C_STATUS_REG = new("I2C_STATUS_REG");
             this.I2C_STATUS_REG.configure(this);
 
             this.I2C_STATUS_REG.build();
-            this.default_map.add_reg(this.I2C_STATUS_REG, 'h2a);
+            this.default_map.add_reg(this.I2C_STATUS_REG, 'h2b);
             this.I2C_TIMEOUT_REG = new("I2C_TIMEOUT_REG");
             this.I2C_TIMEOUT_REG.configure(this);
 
             this.I2C_TIMEOUT_REG.build();
-            this.default_map.add_reg(this.I2C_TIMEOUT_REG, 'h2b);
+            this.default_map.add_reg(this.I2C_TIMEOUT_REG, 'h2c);
+            this.I2C_POLL_PERIOD_REG = new("I2C_POLL_PERIOD_REG");
+            this.I2C_POLL_PERIOD_REG.configure(this);
+
+            this.I2C_POLL_PERIOD_REG.build();
+            this.default_map.add_reg(this.I2C_POLL_PERIOD_REG, 'h2d);
+            this.I2C_SENSOR_ERR_REG = new("I2C_SENSOR_ERR_REG");
+            this.I2C_SENSOR_ERR_REG.configure(this);
+
+            this.I2C_SENSOR_ERR_REG.build();
+            this.default_map.add_reg(this.I2C_SENSOR_ERR_REG, 'h2e);
         endfunction : build
     endclass : tx_regs
 

@@ -9,4 +9,5 @@ $(RTL_PATH)/transmitter/tdl_slru_policy.sv
 $(RTL_PATH)/transmitter/tdl_clock_policy.sv
 $(RTL_PATH)/transmitter/tdl_lfu_policy.sv
 $(RTL_PATH)/transmitter/tdl_tx_policy.sv
+$(COMMON_PATH)/models/tx_hash_ref_pkg.sv
 $(TB_TOP_PATH)/tdl_tx_policy_tb_top.sv

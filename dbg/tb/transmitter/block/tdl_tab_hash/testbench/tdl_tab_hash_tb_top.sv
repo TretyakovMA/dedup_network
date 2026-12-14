@@ -1,11 +1,14 @@
 `timescale 1ns/1ps
 
 module tdl_tab_hash_tb_top;
+    import tx_hash_ref_pkg::ref_hash;
+
     logic clk;
     logic rst_n;
+    logic clear;
     logic in_valid;
     logic in_ready;
-    logic [31:0] data_in;
+    logic [12:0] data_in;
     logic out_valid;
     logic out_ready;
     logic [11:0] h_bf1;
@@ -15,10 +18,9 @@ module tdl_tab_hash_tb_top;
 
     tdl_tab_hash dut (.*);
 
-    // Fixed sample sizes keep every full-address histogram well populated.
-    localparam int RANDOM_SAMPLES = 262144;
-    localparam int SWEEP_SAMPLES = 65536;
-    localparam int MAX_BINS = 4096;
+    // One exhaustive sweep. At least 16 samples per bin on average.
+    localparam int SAMPLE_COUNT = 1 << 13;
+    localparam int MAX_BINS = 512;
     localparam int PAIR_COUNT = 6;
     localparam real SIGMA_LIMIT = 8.0;
 
@@ -28,10 +30,7 @@ module tdl_tab_hash_tb_top;
     int unsigned observed_samples;
     int quality_failures = 0;
     bit test_passed = 1'b0;
-    logic [31:0] quality_seed = 32'h1357_9BDF;
-
-    typedef enum int { RANDOM_WORDS, LOW_COUNTER, MID_COUNTER, HIGH_COUNTER,
-                       FIXED_PREFIX, FIXED_SUFFIX, MIRRORED_HALVES } dataset_t;
+    logic [31:0] traffic_seed = 32'h1357_9BDF;
 
     function automatic logic [31:0] next_random(input logic [31:0] state);
         logic [31:0] value;
@@ -69,15 +68,15 @@ module tdl_tab_hash_tb_top;
         values[2] = int'(h_cms1);
         values[3] = int'(h_cms2);
         foreach (values[h]) begin
-            histogram[h][values[h]]++;
+            histogram[h][values[h] & (MAX_BINS-1)]++;
             for (int bit_index = 0; bit_index < (h < 2 ? 12 : 8); bit_index++)
                 bit_ones[h][bit_index] += (values[h] >> bit_index) & 1;
         end
         pair_index = 0;
         for (int first = 0; first < 4; first++) begin
             for (int second = first + 1; second < 4; second++) begin
-                // 64 x 64 joint bins, at least 16 observations expected per bin.
-                bin_index = ((values[first] & 63) << 6) | (values[second] & 63);
+                // 16 x 16 joint bins for each pair of hashes.
+                bin_index = ((values[first] & 15) << 4) | (values[second] & 15);
                 pair_histogram[pair_index][bin_index]++;
                 pair_index++;
             end
@@ -140,8 +139,8 @@ module tdl_tab_hash_tb_top;
             $fatal(1, "%s received=%0d expected=%0d", dataset_name, observed_samples, sample_count);
         bit_limit = SIGMA_LIMIT * $sqrt(real'(sample_count) * 0.25);
         for (int h = 0; h < 4; h++) begin
-            check_histogram({dataset_name, "/", hash_name(h)}, histogram[h],
-                            h < 2 ? 4096 : 256, sample_count);
+            check_histogram({dataset_name, "/", hash_name(h), h < 2 ? "_low9" : "_full"}, histogram[h],
+                            h < 2 ? MAX_BINS : 256, sample_count);
             max_bit_deviation = 0.0;
             for (int b = 0; b < (h < 2 ? 12 : 8); b++) begin
                 delta = real'(bit_ones[h][b]) - real'(sample_count) / 2.0;
@@ -159,48 +158,15 @@ module tdl_tab_hash_tb_top;
         pair_index = 0;
         for (int first = 0; first < 4; first++) begin
             for (int second = first + 1; second < 4; second++) begin
-                check_histogram({dataset_name, "/", hash_name(first), "_", hash_name(second), "_low6"},
-                                pair_histogram[pair_index], 4096, sample_count);
+                check_histogram({dataset_name, "/", hash_name(first), "_", hash_name(second), "_low4"},
+                                pair_histogram[pair_index], 256, sample_count);
                 pair_index++;
             end
         end
     endtask
 
-    task automatic run_dataset(input dataset_t kind, input string label, input int sample_count);
-        logic [31:0] random_state;
-        clear_statistics();
-        random_state = quality_seed;
-        $display("DATASET %s N=%0d seed=%08h", label, sample_count, quality_seed);
-        // One final bubble drains the output register. Count only handshakes.
-        for (int sample_index = 0; sample_index <= sample_count; sample_index++) begin
-            @(negedge clk);
-            out_ready = 1'b1;
-            in_valid = (sample_index < sample_count);
-            case (kind)
-                RANDOM_WORDS: begin
-                    random_state = next_random(random_state);
-                    data_in = random_state;
-                end
-                LOW_COUNTER: data_in = 32'(sample_index);
-                MID_COUNTER: data_in = 32'(sample_index) << 7;
-                HIGH_COUNTER: data_in = 32'(sample_index) << 14;
-                FIXED_PREFIX: data_in = {16'hA55A, 16'(sample_index)};
-                FIXED_SUFFIX: data_in = {16'(sample_index), 16'h5AA5};
-                MIRRORED_HALVES: data_in = {16'(sample_index), 16'(sample_index)};
-                default: $fatal(1, "Unknown dataset");
-            endcase
-            @(posedge clk);
-            if (in_ready !== 1'b1) $fatal(1, "Unexpected input stall in throughput test");
-            if (out_valid === 1'b1 && out_ready) record_output();
-            else if (sample_index != 0) $fatal(1, "Missing result in continuous stream");
-            #1;
-        end
-        if (out_valid !== 1'b0) $fatal(1, "Output did not drain at dataset boundary");
-        check_statistics(label, sample_count);
-    endtask
-
     initial begin
-        #20000000;
+        #500000;
         $fatal(1, "tdl_tab_hash test timed out");
     end
 
@@ -209,92 +175,142 @@ module tdl_tab_hash_tb_top;
         forever #5 clk = ~clk;
     end
 
-    task automatic check_hashes(
-        input logic [11:0] expected_bf1,
-        input logic [11:0] expected_bf2,
-        input logic [7:0] expected_cms1,
-        input logic [7:0] expected_cms2
-    );
-        if ({h_bf1, h_bf2, h_cms1, h_cms2} !==
-            {expected_bf1, expected_bf2, expected_cms1, expected_cms2}) begin
-            $fatal(1, "Unexpected hashes: %h %h %h %h",
-                   h_bf1, h_bf2, h_cms1, h_cms2);
+    typedef logic [39:0] hashes_t;
+    bit expected_valid, accepted;
+    hashes_t expected_hashes;
+    logic [12:0] expected_sample;
+
+    function automatic hashes_t reference_hashes(input logic [12:0] sample);
+        return {ref_hash(sample, 0), ref_hash(sample, 1),
+                8'(ref_hash(sample, 2)), 8'(ref_hash(sample, 3))};
+    endfunction
+
+    task automatic check_hashes(input hashes_t expected);
+        if ({h_bf1, h_bf2, h_cms1, h_cms2} !== expected)
+            $fatal(1, "At %t sample=%h hashes=%h expected=%h", $time, expected_sample,
+                   {h_bf1, h_bf2, h_cms1, h_cms2}, expected);
+    endtask
+
+    // Check both sides of the edge: handshakes are masked immediately, storage clears on clk.
+    task automatic cycle(input bit send, input logic [12:0] word, input bit ready,
+                         input bit flush = 0, input bit reset = 0, input bit collect = 0);
+        bit active, can_accept;
+        @(negedge clk);
+        rst_n     = !reset;
+        clear     = flush;
+        in_valid  = send;
+        data_in   = word;
+        out_ready = ready;
+        active = !reset && !flush;
+        can_accept = active && (!expected_valid || ready);
+        #1;
+        if ({in_ready, out_valid} !== {can_accept, active && expected_valid})
+            $fatal(1, "At %t word=%h reset=%b clear=%b ready/valid=%b expected=%b",
+                   $time, word, reset, flush, {in_ready, out_valid}, {can_accept, active && expected_valid});
+        accepted = send && can_accept;
+        if (expected_valid)
+            check_hashes(expected_hashes);
+
+        @(posedge clk);
+        if (collect && out_valid && out_ready)
+            record_output();
+        if (!active) begin
+            expected_valid = 0;
+            expected_hashes = '0;
+        end else begin
+            if (ready)
+                expected_valid = 0;
+            if (accepted) begin
+                expected_valid = 1;
+                expected_sample = word;
+                expected_hashes = reference_hashes(word);
+            end
         end
+        #1;
+        if (out_valid !== expected_valid)
+            $fatal(1, "At %t word=%h out_valid=%b expected=%b", $time, word, out_valid, expected_valid);
+        if (expected_valid || !active)
+            check_hashes(expected_hashes);
+    endtask
+
+    task automatic test_handshake();
+        // Clear an occupied register by hardware reset before the pending transfer.
+        cycle(1, 13'h1234, 0);
+        check_hashes(40'h2D4_660_66_0D);
+        cycle(0, '1, 0);
+        cycle(1, '1, 1, 0, 1);
+        cycle(0, '0, 1);
+
+        // T0..T4 from the specification: two stalls, replacement, then drain.
+        cycle(1, 13'h10C8, 1);
+        check_hashes(40'h2B6_DE3_E4_64);
+        repeat (2) cycle(1, '0, 0);
+        cycle(1, '0, 1);
+        check_hashes(40'hDE8_36E_A0_AF);
+        cycle(0, '0, 1);
+
+        // Cancel at T1 with the consumer stalled, then at T3 with both parties ready.
+        cycle(1, 13'h10C8, 1);
+        cycle(1, '0, 0, 1);
+        cycle(0, '0, 0);
+        cycle(1, 13'h10C8, 1);
+        repeat (2) cycle(1, '0, 0);
+        cycle(1, '0, 1, 1);
+        cycle(0, '0, 1);
+
+        // An empty register must also reject input during clear or overlapping resets.
+        cycle(1, '1, 1, 1);
+        cycle(1, '1, 1, 1, 1);
+        cycle(1, 13'h1FFF, 0);
+        check_hashes(40'h6F8_823_AB_23);
+        cycle(0, '0, 1);
     endtask
 
     initial begin
         rst_n = 1'b0;
+        clear = 1'b0;
         in_valid = 1'b0;
         data_in = '0;
         out_ready = 1'b0;
 
         repeat (2) @(posedge clk);
         #1;
-        if (out_valid !== 1'b0 || in_ready !== 1'b0)
-            $fatal(1, "Reset did not clear valid or gate ready");
+        if ({out_valid, in_ready} !== 2'b00)
+            $fatal(1, "Reset did not block both channels");
+        check_hashes('0);
+        if (tdl_tab_hash_pkg::TABLE_VERSION != 2 || tdl_tab_hash_pkg::TABLE_SEED !== 32'h5444_4C06)
+            $fatal(1, "Unexpected TinyLFU hash table version or seed");
+        test_handshake();
 
-        @(negedge clk);
-        rst_n = 1'b1;
-        #1;
-        if (in_ready !== 1'b1)
-            $fatal(1, "Idle hash module was not ready");
+        // Compare each registered result against the former four-byte hash.
+        clear_statistics();
+        for (int sample = 0; sample < SAMPLE_COUNT; sample++)
+            cycle(1, 13'(sample), 1, 0, 0, 1);
+        cycle(0, '0, 1, 0, 0, 1);
+        check_statistics("all_samples", SAMPLE_COUNT);
+        $display("PASS: all 8192 samples x 4 hashes match zero-extended 32-bit v2");
 
-        in_valid = 1'b1;
-        data_in = 32'h1234_5678;
-        @(posedge clk);
-        #1;
-        if (out_valid !== 1'b1)
-            $fatal(1, "Hash result was not registered");
-        check_hashes(12'h164, 12'h693, 8'h8B, 8'h71);
-
-        @(negedge clk);
-        in_valid = 1'b0;
-        data_in = 32'hFFFF_FFFF;
-        #1;
-        if (in_ready !== 1'b0)
-            $fatal(1, "Ready was not deasserted while output was stalled");
-        @(posedge clk);
-        #1;
-        if (out_valid !== 1'b1)
-            $fatal(1, "Output valid was lost during stall");
-        check_hashes(12'h164, 12'h693, 8'h8B, 8'h71);
-
-        @(negedge clk);
-        out_ready = 1'b1;
-        in_valid = 1'b1;
-        data_in = 32'h0000_0000;
-        #1;
-        if (in_ready !== 1'b1)
-            $fatal(1, "Ready was not asserted for simultaneous transfer");
-        @(posedge clk);
-        #1;
-        if (out_valid !== 1'b1)
-            $fatal(1, "Back-to-back transfer introduced a bubble");
-        check_hashes(12'hDE8, 12'h36E, 8'hA0, 8'hAF);
-
-        @(negedge clk);
-        in_valid = 1'b0;
-        @(posedge clk);
-        #1;
-        if (out_valid !== 1'b0)
-            $fatal(1, "Output valid was not cleared after transfer");
-
-        if ($value$plusargs("HASH_SEED=%h", quality_seed)) begin
-            if (quality_seed == 0) $fatal(1, "HASH_SEED must be nonzero for xorshift32");
+        // Random stalls and bubbles. Hold the input stable until accepted.
+        void'($value$plusargs("HASH_SEED=%h", traffic_seed));
+        if (traffic_seed == 0)
+            $fatal(1, "HASH_SEED must be nonzero for xorshift32");
+        $display("HASH_TRAFFIC seed=%08h", traffic_seed);
+        repeat (4096) begin
+            logic [12:0] sample;
+            bit send;
+            traffic_seed = next_random(traffic_seed);
+            sample = traffic_seed[12:0];
+            send = traffic_seed[13];
+            do begin
+                traffic_seed = next_random(traffic_seed);
+                cycle(send, sample, traffic_seed[0]);
+            end while (send && !accepted);
         end
-        $display("HASH_TABLES version=%0d seed=%08h", tdl_tab_hash_pkg::TABLE_VERSION,
-                 tdl_tab_hash_pkg::TABLE_SEED);
-        run_dataset(RANDOM_WORDS, "random32", RANDOM_SAMPLES);
-        run_dataset(LOW_COUNTER, "counter_low18", RANDOM_SAMPLES);
-        run_dataset(MID_COUNTER, "counter_shift7", RANDOM_SAMPLES);
-        run_dataset(HIGH_COUNTER, "counter_high18", RANDOM_SAMPLES);
-        run_dataset(FIXED_PREFIX, "fixed_upper16", SWEEP_SAMPLES);
-        run_dataset(FIXED_SUFFIX, "fixed_lower16", SWEEP_SAMPLES);
-        run_dataset(MIRRORED_HALVES, "mirrored_halves", SWEEP_SAMPLES);
+        cycle(0, '0, 1);
         if (quality_failures != 0)
             $fatal(1, "HASH QUALITY FAILED: %0d checks", quality_failures);
         test_passed = 1'b1;
-        $display("PASS: tdl_tab_hash handshake, golden vectors and hash quality (1245184 words)");
+        $display("PASS: tdl_tab_hash reset, clear, backpressure, golden vectors and hash quality");
         $finish;
     end
 endmodule

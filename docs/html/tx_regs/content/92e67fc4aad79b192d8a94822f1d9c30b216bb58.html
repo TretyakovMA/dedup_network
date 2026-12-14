@@ -30,10 +30,10 @@
         <th></th>
     </tr>
     <tr id="reserved">
-        <td>[7:3]</td>
+        <td>[7:5]</td>
         <td><a href="#reserved.desc">reserved</a></td>
         <td>
-            <span title='Readable and Writable'>rw</span></td>
+            <span title='Read-only'>r</span></td>
         <td>0x0
         </td>
         <td>
@@ -49,24 +49,44 @@
             <a class="headerlink" href="#reserved" title="Permalink to this row"></a>
         </td>
     </tr>
-    <tr id="soft_reset">
-        <td>[2]</td>
-        <td><a href="#soft_reset.desc">soft_reset</a></td>
+    <tr id="refresh_period">
+        <td>[4:3]</td>
+        <td><a href="#refresh_period.desc">refresh_period</a></td>
         <td>
             <span title='Readable and Writable'>rw</span></td>
         <td>0x0
         </td>
         <td>
-            <input id="_FieldValueTestersoft_reset" class="field-value-tester"
+            <input id="_FieldValueTesterrefresh_period" class="field-value-tester"
                 type="text" autocomplete="off"
-                data-name="soft_reset" oninput="onDecodedFieldInput(this)"/>
+                data-name="refresh_period" oninput="onDecodedFieldInput(this)"/>
         </td>
-        <td>SOFT_RESET</td>
+        <td>REFRESH_PERIOD</td>
         <td>
-            <button type="button" id="_RadixButtonsoft_reset" class="radix-button"
+            <button type="button" id="_RadixButtonrefresh_period" class="radix-button"
                 title="Switch radix" aria-label="Switch radix"
-                data-name="soft_reset" onclick="onRadixSwitch(this)">H</button>
-            <a class="headerlink" href="#soft_reset" title="Permalink to this row"></a>
+                data-name="refresh_period" onclick="onRadixSwitch(this)">H</button>
+            <a class="headerlink" href="#refresh_period" title="Permalink to this row"></a>
+        </td>
+    </tr>
+    <tr id="refresh_en">
+        <td>[2]</td>
+        <td><a href="#refresh_en.desc">refresh_en</a></td>
+        <td>
+            <span title='Readable and Writable'>rw</span></td>
+        <td>0x0
+        </td>
+        <td>
+            <input id="_FieldValueTesterrefresh_en" class="field-value-tester"
+                type="text" autocomplete="off"
+                data-name="refresh_en" oninput="onDecodedFieldInput(this)"/>
+        </td>
+        <td>REFRESH_EN</td>
+        <td>
+            <button type="button" id="_RadixButtonrefresh_en" class="radix-button"
+                title="Switch radix" aria-label="Switch radix"
+                data-name="refresh_en" onclick="onRadixSwitch(this)">H</button>
+            <a class="headerlink" href="#refresh_en" title="Permalink to this row"></a>
         </td>
     </tr>
     <tr id="bypass_en">
@@ -123,14 +143,21 @@
     <a class="headerlink" href="#reserved.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.reserved.desc">
-<p>Зарезервировано</p>
+<p>Зарезервировано, при чтении равно нулю</p>
 </div>
 
-<h3 id="soft_reset.desc">soft_reset - SOFT_RESET
-    <a class="headerlink" href="#soft_reset.desc" title="Permalink to this headline"></a>
+<h3 id="refresh_period.desc">refresh_period - REFRESH_PERIOD
+    <a class="headerlink" href="#refresh_period.desc" title="Permalink to this headline"></a>
 </h3>
-<div id="_Content.soft_reset.desc">
-<p>Программный сброс FSM и FIFO передатчика</p>
+<div id="_Content.refresh_period.desc">
+<p>Период обновления строки в попаданиях. Коды 00, 01, 10 и 11 задают 16, 8, 32 и 64 соответственно.</p>
+</div>
+
+<h3 id="refresh_en.desc">refresh_en - REFRESH_EN
+    <a class="headerlink" href="#refresh_en.desc" title="Permalink to this headline"></a>
+</h3>
+<div id="_Content.refresh_en.desc">
+<p>При включении каждое P-е попадание в строку даёт REFRESH_SYNC вместо KEY</p>
 </div>
 
 <h3 id="bypass_en.desc">bypass_en - BYPASS_EN
@@ -144,6 +171,6 @@
     <a class="headerlink" href="#tx_en.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.tx_en.desc">
-<p>Включение передатчика: 1 = активен, 0 = заблокирован</p>
+<p>Разрешение извлечения измерений из FIFO и передачи по SDR. Опрос датчиков управляется независимо.</p>
 </div>
 </div>

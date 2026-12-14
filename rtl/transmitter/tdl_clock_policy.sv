@@ -3,24 +3,25 @@
 // Политика Clock с кольцевым выбором строки и обновлением битов второго шанса по commit.
 module tdl_clock_policy #(
     parameter int DICT_SIZE = 256,
-    localparam int KEY_WIDTH = $clog2(DICT_SIZE)
+    localparam int INDEX_WIDTH = $clog2(DICT_SIZE)
 ) (
-    input  logic                 clk,
-    input  logic                 rst_n,
+    input  logic                   clk,
+    input  logic                   rst_n,
+    input  logic                   clear,
 
-    input  logic                 req_valid,
-    output logic                 req_ready,
-    input  logic                 req_hit,
-    input  logic [KEY_WIDTH-1:0] req_hit_key,
-    input  logic [DICT_SIZE-1:0] valid_bits,
-    input  logic                 dict_full,
-    input  logic [KEY_WIDTH-1:0] next_free_key,
+    input  logic                   req_valid,
+    output logic                   req_ready,
+    input  logic                   req_hit,
+    input  logic [INDEX_WIDTH-1:0] req_hit_key,
+    input  logic [DICT_SIZE-1:0]   valid_bits,
+    input  logic                   dict_full,
+    input  logic [INDEX_WIDTH-1:0] next_free_key,
 
-    output logic                 rsp_valid,
-    input  logic                 rsp_ready,
-    output logic                 rsp_admit,
-    output logic [KEY_WIDTH-1:0] rsp_key,
-    input  logic                 commit
+    output logic                   rsp_valid,
+    input  logic                   rsp_ready,
+    output logic                   rsp_admit,
+    output logic [INDEX_WIDTH-1:0] rsp_key,
+    input  logic                   commit
 );
 
     typedef enum logic [1:0] {
@@ -31,35 +32,44 @@ module tdl_clock_policy #(
     } state_t;
 
     state_t state;
+    logic active;
     logic [DICT_SIZE-1:0] usage_bit;
-    logic [KEY_WIDTH-1:0] clock_hand;
+    logic [INDEX_WIDTH-1:0] clock_hand;
 
     // При обходе маска накапливает очистки, а candidate_key движется по кольцу.
     // После обхода candidate_key хранит ключ до подтверждения транзакции.
     logic [DICT_SIZE-1:0] clear_mask;
-    logic [KEY_WIDTH-1:0] candidate_key;
-    logic [KEY_WIDTH-1:0] next_key;
-    logic                 insert_pending;
-    logic                 replace_pending;
+    logic [INDEX_WIDTH-1:0] candidate_key;
+    logic [INDEX_WIDTH-1:0] next_key;
+    logic                   insert_pending;
+    logic                   replace_pending;
 
-    assign req_ready = rst_n && (state == ST_IDLE);
-    assign rsp_valid = rst_n && (state == ST_RESPONSE);
+    assign active    = rst_n && !clear;
+    assign req_ready = active && (state == ST_IDLE);
+    assign rsp_valid = active && (state == ST_RESPONSE);
     assign rsp_admit = rsp_valid && insert_pending;
     assign rsp_key   = rsp_admit ? candidate_key : '0;
 
     // Явное замыкание кольца сохраняет допустимый индекс и для размеров, отличных от степени двойки.
-    assign next_key = (candidate_key == KEY_WIDTH'(DICT_SIZE - 1))
+    assign next_key = (candidate_key == INDEX_WIDTH'(DICT_SIZE - 1))
                     ? '0 : candidate_key + 1'b1;
+
+    task automatic reset_policy();
+        state           <= ST_IDLE;
+        usage_bit       <= '0;
+        clock_hand      <= '0;
+        clear_mask      <= '0;
+        candidate_key   <= '0;
+        insert_pending  <= 1'b0;
+        replace_pending <= 1'b0;
+    endtask
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            state           <= ST_IDLE;
-            usage_bit       <= '0;
-            clock_hand      <= '0;
-            clear_mask      <= '0;
-            candidate_key   <= '0;
-            insert_pending  <= 1'b0;
-            replace_pending <= 1'b0;
+            reset_policy();
+        end else if (clear) begin
+            // Очистка отменяет и незаконченный обход, и решение на фронте commit.
+            reset_policy();
         end else begin
             case (state)
                 ST_IDLE: begin
@@ -83,7 +93,8 @@ module tdl_clock_policy #(
 
                 ST_SCAN: begin
                     // Подготовленная очистка учитывается при повторном посещении строки.
-                    if (usage_bit[candidate_key] && !clear_mask[candidate_key]) begin
+                    if (int'(candidate_key) < DICT_SIZE &&
+                        usage_bit[candidate_key] && !clear_mask[candidate_key]) begin
                         clear_mask[candidate_key] <= 1'b1;
                         candidate_key            <= next_key;
                     end else begin
@@ -120,6 +131,12 @@ module tdl_clock_policy #(
 
     // Все три входа состояния словаря относятся к одному снимку storage.
     always @(posedge clk) begin
+        if (active) begin
+            assert (!commit || state == ST_WAIT_COMMIT)
+                else $error("tdl_clock_policy commit without a pending response");
+            assert (int'(clock_hand) < DICT_SIZE && int'(candidate_key) < DICT_SIZE)
+                else $error("tdl_clock_policy index outside dictionary");
+        end
         if (req_valid && req_ready) begin
             assert (dict_full == (&valid_bits))
                 else $error("tdl_clock_policy dict_full disagrees with valid_bits");

@@ -4,74 +4,165 @@
 
 Соединяет аппаратные структуры `tx_regs` с трактом передатчика. Преобразует поля CSR в сигналы управления, фиксирует выбор алгоритма и квоту SLRU и возвращает в регистры статус, счётчики и источники IRQ.
 
+Состояние интеграции с остальными модулями TX описано в разделе [«Текущий RTL»](#текущий-rtl).
+
 ## Порты
+
+### Тактирование и аппаратные поля
 
 | Порт | Направление | Ширина или тип | Назначение |
 | --- | --- | --- | --- |
-| `clk`, `rst_n` | Вход | По 1 | Общий такт и активный низкий reset. |
-| `hwif_out` | Вход | tx_regs_pkg::tx_regs__out_t | Значения CSR от SPI wrapper. |
-| `hwif_in` | Выход | tx_regs_pkg::tx_regs__in_t | Полностью определённые аппаратные поля CSR. |
-| `word_take` | Вход | 1 | fifo_rd_en controller, включая захват Bypass. |
-| `fifo_empty`, `fifo_full` | Вход | По 1 | Состояние FIFO. |
+| `clk` | Вход | 1 | Системный такт передатчика. |
+| `rst_n` | Вход | 1 | Асинхронный аппаратный сброс фиксации алгоритма и квоты при низком уровне. |
+| `hwif_out` | Вход | `tx_regs_pkg::tx_regs__out_t` | Поля CSR от SPI-обёртки. |
+| `hwif_in` | Выход | `tx_regs_pkg::tx_regs__in_t` | Полностью определённые аппаратные поля CSR. |
+| `word_take` | Вход | 1 | `fifo_r_en` от контроллера. Первый захват после очистки фиксирует алгоритм и квоту, включая Bypass. |
+| `block_new` | Вход | 1 | От `tdl_tx_reset_ctrl` на `CTRL_REG.tx_en.hwclr` и `I2C_CTRL_REG.poll_en.hwclr`. |
+| `force_accept` | Вход | 1 | От `tdl_tx_reset_ctrl` на `CMD_REG.soft_reset.hwset` при принятии FORCE. |
+| `reset_done` | Вход | 1 | От `tdl_tx_reset_ctrl` на `CMD_REG.soft_reset.hwclr` при выходе из WAIT_INIT. |
+| `datapath_clear` | Вход | 1 | Синхронный импульс от `tdl_tx_reset_ctrl`. Снимает `config_locked` с сохранением CSR. |
+
+### Состояние, счётчики и события
+
+| Порт | Направление | Ширина или тип | Назначение |
+| --- | --- | --- | --- |
+| `fifo_empty` | Вход | 1 | Входное FIFO пусто. |
+| `fifo_full` | Вход | 1 | Входное FIFO заполнено. |
 | `tx_busy` | Вход | 1 | Общая занятость тракта от `tdl_tx_top`, включая обслуживание политики. |
-| `cnt_total_words`, `cnt_key_frames`, `cnt_raw_frames`, `cnt_sync_frames`, `cnt_bf_filtered` | Вход | По 32 | Выходы stats. |
-| `fifo_full_event`, `aging_event`, `high_hit_rate`, `spi_addr_err` | Вход | По 1 | События и условие от stats. |
-| `tx_en`, `bypass_en` | Выход | По 1 | CTRL_REG.tx_en/bypass_en.value. |
-| `policy_cfg` | Выход | 32 | Активная конфигурация controller и фасада. |
-| `sdr_clk_div` | Выход | 16 | Делитель для захвата serializer. |
-| `hit_rate_thresh` | Выход | 8 | Порог для stats. |
+| `cnt_total_words` | Вход | 32 | Измерения, принятые входным FIFO. |
+| `cnt_key_frames` | Вход | 32 | Завершённые KEY. |
+| `cnt_raw_frames` | Вход | 32 | Завершённые RAW. |
+| `cnt_sync_frames` | Вход | 32 | Завершённые SYNC. |
+| `cnt_refresh_frames` | Вход | 32 | Завершённые REFRESH_SYNC от `tdl_tx_stats` для `CNT_REFRESH_FRAMES.val.next`. |
+| `cnt_bf_filtered` | Вход | 32 | Подтверждённые отказы BF. |
+| `fifo_full_event` | Вход | 1 | Переход FIFO в заполненное состояние. |
+| `aging_event` | Вход | 1 | Завершение обслуживания TinyLFU. |
+| `spi_addr_err` | Вход | 1 | Ошибка адреса SPI через `tdl_tx_stats`. |
+| `i2c_nack_event` | Вход | 4 | NACK по слотам, бит `i` соответствует слоту `i`. |
+| `i2c_timeout_event` | Вход | 4 | Таймауты по слотам. |
+| `i2c_bus_err_event` | Вход | 1 | Ошибка общей шины I²C. |
+| `i2c_busy` | Вход | 1 | `poll_busy` планировщика. |
+| `i2c_poll_paused` | Вход | 1 | Опрос приостановлен из-за заполненного FIFO. |
+| `i2c_bus_recovery` | Вход | 1 | Мастер выполняет восстановление шины. |
+
+### Настройки тракта
+
+| Порт | Направление | Ширина или тип | Назначение |
+| --- | --- | --- | --- |
+| `tx_en` | Выход | 1 | `CTRL_REG[0]` для формирования `take_en` и `send_en` на верхнем уровне. |
+| `bypass_en` | Выход | 1 | `CTRL_REG[1]` для контроллера. |
+| `refresh_en` | Выход | 1 | `CTRL_REG[2]` для снимка контроллера на `word_take`. |
+| `refresh_period` | Выход | 2 | Код периода `CTRL_REG[4:3]` для того же снимка. |
+| `policy_cfg` | Выход | 32 | Активные настройки контроллера и фасада политик. |
+| `sdr_clk_div` | Выход | 16 | Делитель для захвата сериализатором. |
+| `i2c_en` | Выход | 1 | Разрешение мастера из `I2C_CTRL_REG[0]`. |
+| `i2c_poll_en` | Выход | 1 | Разрешение опроса из `I2C_CTRL_REG[1]`. |
+| `i2c_clk_div` | Выход | 16 | `{I2C_CLK_DIV_HI.VAL, I2C_CLK_DIV_LO.VAL}`. |
+| `i2c_timeout` | Выход | 8 | Порог ожидания SCL. |
+| `i2c_poll_period` | Выход | 8 | Период опроса слота в единицах 10 мс. |
+| `i2c_poll_period_write` | Выход | 1 | Строб `I2C_POLL_PERIOD_REG.period.swmod` на фронте записи CSR. |
+| `i2c_sensor_en` | Выход | 4 | Маска разрешённых слотов. |
+| `i2c_sensor_addr` | Выход | `[3:0][6:0]` | Четыре семибитных адреса из `I2C_SENSOR_ADDR0…3`. |
 
 ## Логика работы
 
 ### Активные настройки тракта
 
-| Выход | Поля hwif_out |
-| --- | --- |
-| policy_cfg[1:0] | MODE_REG.algo_sel.value, после первого word_take — сохранённое значение. |
-| policy_cfg[2] | MODE_REG.cu_disable.value. |
-| policy_cfg[3] | MODE_REG.aging_disable.value. |
-| policy_cfg[4] | BF_CTRL_REG.bf_en.value. |
-| policy_cfg[7:5] | 0. |
-| policy_cfg[15:8] | SLRU_CFG_REG.slru_thresh.value, после первого word_take — сохранённое значение. |
-| policy_cfg[31:16] | {AGING_PERIOD_HI.val.value, AGING_PERIOD_LO.val.value}. |
-| sdr_clk_div | {SDR_CLK_DIV_HI.val.value, SDR_CLK_DIV_LO.val.value}. |
-| hit_rate_thresh | HIT_RATE_THRESH_REG.thresh_val.value. |
+Мост собирает 32-битный [`policy_cfg_t`](tdl_tx_pkg.md#снимок-конфигурации). Фасад проверяет активную конфигурацию до запроса. Контроллер сохраняет снимок принятого слова на `word_take`.
 
-Первый `word_take` фиксирует `ALGO_SEL` и `N_prob` до общего сброса, в том числе при первом слове в Bypass. Поздние записи этих полей видны при чтении CSR, но активная пара берётся из сохранённых значений. Допустимость квоты SLRU до захвата слова проверяет фасад. Формат согласован с [tdl_tx_pkg](tdl_tx_pkg.md) и [tdl_tx_policy](tdl_tx_policy.md).
+| Выход | Источник в `hwif_out` | Применение |
+| --- | --- | --- |
+| `policy_cfg[1:0]` | `MODE_REG.algo_sel.value` | После первого захвата используется `locked_algo_sel`. |
+| `policy_cfg[2]` | `MODE_REG.cu_disable.value` | Выбор способа обновления CMS. |
+| `policy_cfg[3]` | `MODE_REG.aging_disable.value` | Запрет деления счётчиков TinyLFU. |
+| `policy_cfg[4]` | `MODE_REG.bf_en.value` | Разрешение фильтра Блума. |
+| `policy_cfg[7:5]` | Константа 0 | Зарезервированы. |
+| `policy_cfg[15:8]` | `SLRU_CFG_REG.slru_thresh.value` | После первого захвата используется `locked_n_prob`. |
+| `policy_cfg[31:16]` | `{AGING_PERIOD_HI.val.value, AGING_PERIOD_LO.val.value}` | Интервал обслуживания TinyLFU. |
+| `sdr_clk_div` | `{SDR_CLK_DIV_HI.val.value, SDR_CLK_DIV_LO.val.value}` | Сериализатор фиксирует делитель при приёме дескриптора. |
+
+Поля `CTRL_REG` передаются отдельно от `policy_cfg`. По `tx_en` верхний уровень формирует разрешения для контроллера и сериализатора.
+
+| Поле CSR | Источник в `hwif_out` | Выход моста |
+| --- | --- | --- |
+| `CTRL_REG[0]` | `CTRL_REG.tx_en.value` | `tx_en`, 1 бит. |
+| `CTRL_REG[1]` | `CTRL_REG.bypass_en.value` | `bypass_en`, 1 бит. |
+| `CTRL_REG[2]` | `CTRL_REG.refresh_en.value` | `refresh_en`, 1 бит. |
+| `CTRL_REG[4:3]` | `CTRL_REG.refresh_period.value` | `refresh_period`, 2 бита. Коды `00/01/10/11` задают 16/8/32/64 попадания. |
+
+Снимок `bypass_en`, `refresh_en` и `refresh_period` относится к конкретному измерению. При совпадении обычной записи `CTRL_REG` с `word_take` контроллер использует значения до фронта. Последующая запись не меняет решение для принятого слова. При совпадении с принятой командой сброса `block_new` запрещает сам `word_take`. Например, при `CTRL_REG=0x0D` разрешены передача и повторение с `P=8`, Bypass выключен. При переходе на `0x01` уже выбранный REFRESH_SYNC сохраняется, а у следующего слова повторение выключено. В обоих случаях `policy_cfg[7:5]=0`.
+
+#### Фиксация алгоритма и квоты
+
+Аппаратный `rst_n=0` обнуляет `config_locked`, `locked_algo_sel` и `locked_n_prob`. На стадии RESET импульс `datapath_clear` синхронно снимает `config_locked` с приоритетом над `word_take`. Значения CSR сохраняются. Сигнал `block_new` блокирует захват с фронта команды, поэтому в DRAIN для принятого слова продолжает действовать прежняя пара настроек.
+
+Пока `config_locked=0`, мост выдаёт поля CSR. На первом `word_take` он сохраняет `ALGO_SEL` и `N_prob`, даже если слово прошло в Bypass. Поздние записи видны ПО при чтении, но активной до следующей очистки остаётся сохранённая пара.
+
+**Пример для `DICT_SIZE=4`.** При первом захвате в Bypass выбраны Clock (`10`) и квота 2. После записи SLRU (`01`) и квоты 1 мост продолжает выдавать Clock и 2. Импульс `datapath_clear` снимает `config_locked` и сохраняет содержимое CSR. Мост снова выдаёт SLRU и 1. После выхода из WAIT_INIT ПО может изменить квоту. Следующий `word_take` заново фиксирует оба значения. До первого захвата вне Bypass [фасад](tdl_tx_policy.md#выбор-и-допуск-запроса) проверяет для SLRU условие `1 <= N_prob < DICT_SIZE`.
 
 ### Смена параметров TinyLFU
 
 После первого извлечения слова настройки `BF_EN`, `CU_DISABLE`, `AGING_DISABLE` и `AGING_PERIOD` меняют в покое по следующей последовательности.
 
-1. Остановить источник AXI-Stream и сохранить `TX_EN=1`, чтобы обработать накопленные слова.
-2. Опросить `STATUS_REG` с таймаутом и дождаться `TX_BUSY=0`. К этому моменту завершены передача по SDR и обслуживание политики.
-3. Снять `TX_EN`, записать все необходимые поля, снова выставить `TX_EN` и возобновить источник.
+1. Сохранить и снять `POLL_EN`. Оставить `TX_EN=1`, чтобы обработать накопленные слова.
+2. Дождаться `I2C_STATUS_REG.BUSY=0`, `POLL_PAUSED=0` и затем `STATUS_REG.TX_BUSY=0`. К этому моменту завершены передача по SDR и обслуживание политики. Если истёк таймаут ожидания, восстановить `POLL_EN` и завершить попытку без изменения настроек.
+3. Снять `TX_EN`, записать все необходимые поля, снова выставить `TX_EN` и восстановить прежнее значение `POLL_EN`.
 
-Мост передаёт значения CSR сразу. Контроллер сохраняет `policy_cfg` на `word_take`. После фиксации алгоритма assertion проверяет `TX_EN=0` и `TX_BUSY=0` при изменении параметров TinyLFU. Смена периода начинает новый отсчёт с первого слова с новым значением.
+Мост передаёт значения CSR сразу. Контроллер сохраняет `policy_cfg` на `word_take`. После фиксации алгоритма проверка RTL требует `TX_EN=0` и `TX_BUSY=0` при изменении параметров TinyLFU.
+
+По [§8.3.4](../../spec.md#834-период-aging-и-ротации) [планировщик](tdl_aging_ctrl.md#подсчёт-подтверждённых-слов) сравнивает `AGING_PERIOD` в снимках двух последовательных подтверждённых слов TinyLFU. При изменении периода текущее слово начинает новый интервал, если новый период ненулевой. Повторная запись того же значения и смена флагов сохраняют счёт, даже если обе операции отключены.
 
 ### Изменение делителя SDR
 
-Сериализатор фиксирует `sdr_clk_div` при приёме дескриптора. Для согласованного обновления двух байтов ПО пишет их при `TX_EN=0`, когда новый дескриптор в сериализатор не принимается. Активный кадр продолжает работу со своим делителем после возобновления TX.
+Сериализатор фиксирует `sdr_clk_div` при приёме дескриптора. Для согласованного обновления двух байтов ПО пишет их при `TX_EN=0` вне процедуры программного сброса. Активный кадр продолжает работу со своим делителем после возобновления TX.
 
 ### Возврат статусов и событий
 
-| Группа | Подключение |
-| --- | --- |
-| STATUS_REG.in_fifo_empty/full.next | fifo_empty/fifo_full. |
-| STATUS_REG.tx_busy.next | tx_busy. |
-| STATUS_REG.flush_busy/reset_busy.next | 0 в базовой версии после начальной инициализации. |
-| CNT_*.val.next | Соответствующие значения cnt_* от stats. |
-| INT_STATUS_REG | События подаются на `hwset` соответствующих IRQ. |
-| I2C_STATUS_REG | Все поля 0. |
-| I²C IRQ hardware inputs | 0. |
+Все поля `hwif_in` задаются комбинационно. Общую занятость вычисляет верхний уровень.
 
-Все поля hwif_in задаются комбинационно. [tx_regs](tx_regs.md) удерживает статусы и даёт приоритет аппаратному событию при одновременном W1C.
+```text
+tx_busy = !fifo_empty || controller_busy || policy_busy || sdr_desc_valid || serializer_busy
+```
+
+| Поля `hwif_in` | Источник |
+| --- | --- |
+| `STATUS_REG.in_fifo_empty.next`, `in_fifo_full.next`, `tx_busy.next` | `fifo_empty`, `fifo_full`, `tx_busy`. Работа I²C отражается отдельно. |
+| `CNT_TOTAL_WORDS`, `CNT_KEY_FRAMES`, `CNT_RAW_FRAMES`, `CNT_SYNC_FRAMES`, `CNT_REFRESH_FRAMES`, `CNT_BF_FILTERED` | На каждое поле `val.next` подаётся одноимённый 32-битный счётчик [статистики](tdl_tx_stats.md#счётчики). |
+| `INT_STATUS_REG` | `fifo_full_event`, `aging_event`, `spi_addr_err`, `i2c_bus_err_event` поступают на соответствующие `hwset`. |
+| `I2C_STATUS_REG` | `busy.next` и `poll_paused.next` от планировщика, `bus_recovery.next` от мастера. Поле `reserved.next` равно 0. |
+| `I2C_SENSOR_ERR_REG` | События `i2c_nack_event[i]` и `i2c_timeout_event[i]` устанавливают `nack_i.hwset` и `timeout_i.hwset` для слота i. |
+
+Мост вычисляет `INT_STATUS_REG.i2c_nack.next` и `i2c_timeout.next` как ИЛИ соответствующих четырёх сохранённых битов `hwif_out.I2C_SENSOR_ERR_REG`. При одновременных W1C и новом событии [регистровый блок](tx_regs.md#установка-и-очистка-прерываний) отдаёт приоритет событию для этого бита.
+
+При первом чтении после аппаратного сброса в покое `fifo_empty=1`, `fifo_full=tx_busy=0`, поэтому [`STATUS_REG=0x01`](tx_regs.md#первое-чтение-status_reg). Мост передаёт `cnt_refresh_frames[31:0]` на `hwif_in.CNT_REFRESH_FRAMES.val.next`. При чтении `0x19` регистровый блок фиксирует отдельный снимок этого счётчика для чтения старших байтов `0x1A…0x1C`.
+
+#### Обратные связи в проекте v1.5
+
+| Поле `hwif_in` | Сигнал автомата сброса | Действие |
+| --- | --- | --- |
+| `CTRL_REG.tx_en.hwclr` | `block_new` | Удерживать `TX_EN=0`. |
+| `I2C_CTRL_REG.poll_en.hwclr` | `block_new` | Удерживать `POLL_EN=0`. |
+| `CMD_REG.soft_reset.hwset` | `force_accept` | Установить `SOFT_RESET` на фронте FORCE в IDLE или DRAIN. |
+| `CMD_REG.soft_reset.hwclr` | `reset_done` | Снять `SOFT_RESET` на выходе из WAIT_INIT с приоритетом над W1S. |
+
+Штатный запрос устанавливает статус по W1S в самом [`tx_regs`](tx_regs.md#проект-v15). Единственный источник аппаратной установки — `force_accept`. При повторном FORCE на последнем фронте WAIT_INIT одновременно действуют `force_accept=0`, `reset_done=1` и `block_new=1`. Статус снимается, оба разрешения остаются нулевыми. Поле `hwif_out.CMD_REG.force_reset.value` мост не использует.
+
+На фронте принятия сброса `block_new` уже запрещает новые захваты и первый START. Одновременно аппаратная очистка снимает `TX_EN` и `POLL_EN` и имеет приоритет над попытками ПО записать в них единицы до выхода из WAIT_INIT включительно. Передача уже захваченных слов в DRAIN разрешается через `send_en`. После `reset_done` ПО включает передачу и опрос явными записями. `I2C_EN` и настройки опроса сохраняются.
+
+Программный сброс сохраняет `INT_ENABLE_REG`, накопленные статусы IRQ и ошибки слотов. Если в ходе сброса датчик слота 2 не подтвердил адрес, планировщик выдаёт `i2c_nack_event[2]`. Устанавливается бит 2 регистра `0x2E`, затем сводка `INT_STATUS_REG[3]` становится единицей. При `INT_ENABLE_REG[3]=1` активируется `spi_irq`. Таймауты обрабатываются аналогично, а ошибка общей шины устанавливает `INT_STATUS_REG[5]` независимо от состояния опроса.
+
+## Текущий RTL
+
+[Мост](../../../rtl/transmitter/tdl_tx_reg_bridge.sv) передаёт `block_new` на оба входа аппаратной очистки разрешений. На фронте `datapath_clear` он снимает фиксацию алгоритма и квоты. [Модульный стенд](../../../dbg/tb/transmitter/block/tdl_tx_reg_bridge/testbench/tdl_tx_reg_bridge_tb_top.sv) соединяет мост с `tdl_tx_reset_ctrl` и `tx_regs`. Он проверяет приоритет очистки над записью ПО, повторную фиксацию настроек и независимые снимки счётчиков при чередовании чтений.
+
+В [tdl_tx_top](tdl_tx_top.md#текущий-rtl) до интеграции автомата сброса на `force_accept` подаётся `force_req`, а `reset_done`, `block_new` и `datapath_clear` равны нулю. Выходы `refresh_en` и `refresh_period` подключены к контроллеру. Все шесть счётчиков поступают из [статистики](tdl_tx_stats.md#текущий-rtl).
 
 ## Связанные документы
 
-- [Исходный код](../../../rtl/transmitter/tdl_tx_reg_bridge.sv).
+- [Исходный код](../../../rtl/transmitter/tdl_tx_reg_bridge.sv) и [модульный стенд](../../../dbg/tb/transmitter/block/tdl_tx_reg_bridge/run/Makefile).
 - [Архитектура передатчика](tdl_tx_top.md).
 - [tx_regs](tx_regs.md) описывает `hwif_in`, `hwif_out` и W1C.
 - [tdl_tx_pkg](tdl_tx_pkg.md) определяет раскладку `policy_cfg`.
 - [tdl_tx_policy](tdl_tx_policy.md) проверяет допустимость конфигурации перед запросом.
-- [Спецификация TDL](../../spec.md), §6.1.1.
+- [Автомат программного сброса](tdl_tx_reset_ctrl.md) описывает проект v1.5.
+- [Спецификация TDL](../../spec.md), §§6.1.1, 6.1.4 и 6.3.

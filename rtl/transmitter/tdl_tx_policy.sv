@@ -3,30 +3,32 @@
 // Выбирает политику дедупликации и маршрутизирует запрос, ответ и commit.
 module tdl_tx_policy #(
     parameter int DICT_SIZE = 256,
-    localparam int KEY_WIDTH = $clog2(DICT_SIZE)
+    localparam int INDEX_WIDTH = $clog2(DICT_SIZE)
 ) (
-    input  logic                 clk,
-    input  logic                 rst_n,
-    input  logic [31:0]          policy_cfg,
+    input  logic                   clk,
+    input  logic                   rst_n,
+    input  logic                   clear,
+    input  logic [31:0]            policy_cfg,
 
-    input  logic                 policy_req_valid,
-    output logic                 policy_req_ready,
-    input  logic [31:0]          policy_word,
-    input  logic                 policy_hit,
-    input  logic [KEY_WIDTH-1:0] policy_hit_key,
-    input  logic [31:0]          policy_req_cfg,
-    input  logic [DICT_SIZE-1:0] valid_bits,
-    input  logic                 dict_full,
-    input  logic [KEY_WIDTH-1:0] next_free_key,
+    input  logic                   policy_req_valid,
+    output logic                   policy_req_ready,
+    input  logic [12:0]            policy_word,
+    input  logic                   policy_hit,
+    input  logic [INDEX_WIDTH-1:0] policy_hit_key,
+    input  logic [31:0]            policy_req_cfg,
+    input  logic [DICT_SIZE-1:0]   valid_bits,
+    input  logic                   dict_full,
+    input  logic [INDEX_WIDTH-1:0] next_free_key,
 
-    output logic                 policy_rsp_valid,
-    input  logic                 policy_rsp_ready,
-    output logic                 policy_admit,
-    output logic [KEY_WIDTH-1:0] policy_key,
-    output logic                 policy_bf_filtered,
-    input  logic                 policy_commit,
-    output logic                 policy_busy,
-    output logic                 aging_done
+    output logic                   policy_rsp_valid,
+    input  logic                   policy_rsp_ready,
+    output logic                   policy_admit,
+    output logic [INDEX_WIDTH-1:0] policy_key,
+    output logic                   policy_bf_filtered,
+    input  logic                   policy_commit,
+    output logic                   policy_busy,
+    output logic                   aging_done,
+    output logic                   mem_init_done
 );
     import tdl_tx_pkg::*;
 
@@ -37,10 +39,10 @@ module tdl_tx_policy #(
     state_t state;
     policy_algo_t owner_q;
     policy_cfg_t active_cfg, request_cfg;
-    logic cfg_valid, request_cfg_valid, snapshot_matches;
+    logic active, cfg_valid, request_cfg_valid, snapshot_matches;
     logic [3:0] backend_req_valid, backend_req_ready;
     logic [3:0] backend_rsp_valid, backend_rsp_ready, backend_admit, backend_commit;
-    wire [KEY_WIDTH-1:0] backend_key [0:3];
+    wire [INDEX_WIDTH-1:0] backend_key [0:3];
     logic tiny_bf_filtered, tiny_aging_done;
 
     function automatic logic configuration_valid(input policy_cfg_t cfg);
@@ -57,6 +59,7 @@ module tdl_tx_policy #(
         end
     endfunction
 
+    assign active = rst_n && !clear;
     assign active_cfg = policy_cfg;
     assign request_cfg = policy_req_cfg;
     assign cfg_valid = configuration_valid(active_cfg);
@@ -76,7 +79,7 @@ module tdl_tx_policy #(
         policy_key = '0;
         policy_bf_filtered = 1'b0;
 
-        if (rst_n) begin
+        if (active) begin
             // Ready is meaningful before the controller has captured a word.
             if (state == ST_IDLE && cfg_valid && (!policy_req_valid || snapshot_matches)) begin
                 policy_req_ready = backend_req_ready[active_cfg.algo_sel];
@@ -100,10 +103,13 @@ module tdl_tx_policy #(
 
     // The owner remains latched throughout post-commit TinyLFU maintenance.
     assign policy_busy = state != ST_IDLE;
-    assign aging_done = rst_n && owner_q == POLICY_TINYLFU && tiny_aging_done;
+    assign aging_done = active && (owner_q == POLICY_TINYLFU) && tiny_aging_done;
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
+            state <= ST_IDLE;
+            owner_q <= POLICY_TINYLFU;
+        end else if (clear) begin
             state <= ST_IDLE;
             owner_q <= POLICY_TINYLFU;
         end else begin
@@ -133,7 +139,7 @@ module tdl_tx_policy #(
     end
 
     tdl_tinylfu_policy #(.DICT_SIZE(DICT_SIZE)) u_tinylfu (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .rst_n(rst_n), .clear(clear),
         .req_valid(backend_req_valid[POLICY_TINYLFU]), .req_ready(backend_req_ready[POLICY_TINYLFU]),
         .req_hit(policy_hit), .req_hit_key(policy_hit_key), .req_word(policy_word),
         .req_cu_disable(request_cfg.cu_disable), .req_aging_disable(request_cfg.aging_disable),
@@ -142,11 +148,12 @@ module tdl_tx_policy #(
         .rsp_valid(backend_rsp_valid[POLICY_TINYLFU]), .rsp_ready(backend_rsp_ready[POLICY_TINYLFU]),
         .rsp_admit(backend_admit[POLICY_TINYLFU]), .rsp_key(backend_key[POLICY_TINYLFU]),
         .rsp_bf_filtered(tiny_bf_filtered), .commit(backend_commit[POLICY_TINYLFU]),
-        .aging_done(tiny_aging_done)
+        .aging_done(tiny_aging_done),
+        .mem_init_done(mem_init_done)
     );
 
     tdl_slru_policy #(.DICT_SIZE(DICT_SIZE)) u_slru (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .rst_n(rst_n), .clear(clear),
         .req_valid(backend_req_valid[POLICY_SLRU]), .req_ready(backend_req_ready[POLICY_SLRU]),
         .req_hit(policy_hit), .req_hit_key(policy_hit_key), .req_n_prob(request_cfg.n_prob),
         .valid_bits(valid_bits), .dict_full(dict_full), .next_free_key(next_free_key),
@@ -156,7 +163,7 @@ module tdl_tx_policy #(
     );
 
     tdl_clock_policy #(.DICT_SIZE(DICT_SIZE)) u_clock (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .rst_n(rst_n), .clear(clear),
         .req_valid(backend_req_valid[POLICY_CLOCK]), .req_ready(backend_req_ready[POLICY_CLOCK]),
         .req_hit(policy_hit), .req_hit_key(policy_hit_key),
         .valid_bits(valid_bits), .dict_full(dict_full), .next_free_key(next_free_key),
@@ -166,7 +173,7 @@ module tdl_tx_policy #(
     );
 
     tdl_lfu_policy #(.DICT_SIZE(DICT_SIZE)) u_lfu (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .rst_n(rst_n), .clear(clear),
         .req_valid(backend_req_valid[POLICY_LFU]), .req_ready(backend_req_ready[POLICY_LFU]),
         .req_hit(policy_hit), .req_hit_key(policy_hit_key),
         .valid_bits(valid_bits), .dict_full(dict_full), .next_free_key(next_free_key),
@@ -183,7 +190,7 @@ module tdl_tx_policy #(
     end
 
     always @(posedge clk) begin
-        if (rst_n) begin
+        if (active) begin
             assert (!policy_commit || state == ST_WAIT_COMMIT)
                 else $error("tdl_tx_policy commit without an accepted response");
             if (state == ST_IDLE && policy_req_valid) begin

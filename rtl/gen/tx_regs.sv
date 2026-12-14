@@ -70,18 +70,16 @@ module tx_regs (
         logic MODE_REG;
         logic AGING_PERIOD_LO;
         logic AGING_PERIOD_HI;
-        logic BF_CTRL_REG;
         logic SLRU_CFG_REG;
         logic CMD_REG;
         logic STATUS_REG;
         logic INT_ENABLE_REG;
         logic INT_STATUS_REG;
-        logic CRC_CFG_REG;
-        logic HIT_RATE_THRESH_REG;
         logic [3:0] CNT_TOTAL_WORDS;
         logic [3:0] CNT_KEY_FRAMES;
         logic [3:0] CNT_RAW_FRAMES;
         logic [3:0] CNT_SYNC_FRAMES;
+        logic [3:0] CNT_REFRESH_FRAMES;
         logic [3:0] CNT_BF_FILTERED;
         logic SDR_CLK_DIV_LO;
         logic SDR_CLK_DIV_HI;
@@ -95,6 +93,8 @@ module tx_regs (
         logic I2C_SENSOR_ADDR3;
         logic I2C_STATUS_REG;
         logic I2C_TIMEOUT_REG;
+        logic I2C_POLL_PERIOD_REG;
+        logic I2C_SENSOR_ERR_REG;
     } decoded_reg_strb_t;
     decoded_reg_strb_t decoded_reg_strb;
     logic decoded_err;
@@ -117,86 +117,92 @@ module tx_regs (
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h2);
         decoded_reg_strb.AGING_PERIOD_HI = cpuif_req_masked & (cpuif_addr == 6'h3);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h3);
-        decoded_reg_strb.BF_CTRL_REG = cpuif_req_masked & (cpuif_addr == 6'h4);
+        decoded_reg_strb.SLRU_CFG_REG = cpuif_req_masked & (cpuif_addr == 6'h4);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h4);
-        decoded_reg_strb.SLRU_CFG_REG = cpuif_req_masked & (cpuif_addr == 6'h5);
+        decoded_reg_strb.CMD_REG = cpuif_req_masked & (cpuif_addr == 6'h5);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h5);
-        decoded_reg_strb.CMD_REG = cpuif_req_masked & (cpuif_addr == 6'h6);
+        decoded_reg_strb.STATUS_REG = cpuif_req_masked & (cpuif_addr == 6'h6) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h6);
-        decoded_reg_strb.STATUS_REG = cpuif_req_masked & (cpuif_addr == 6'h7) & !cpuif_req_is_wr;
+        decoded_reg_strb.INT_ENABLE_REG = cpuif_req_masked & (cpuif_addr == 6'h7);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h7);
-        decoded_reg_strb.INT_ENABLE_REG = cpuif_req_masked & (cpuif_addr == 6'h8);
+        decoded_reg_strb.INT_STATUS_REG = cpuif_req_masked & (cpuif_addr == 6'h8);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h8);
-        decoded_reg_strb.INT_STATUS_REG = cpuif_req_masked & (cpuif_addr == 6'h9);
+        decoded_reg_strb.CNT_TOTAL_WORDS[0] = cpuif_req_masked & (cpuif_addr == 6'h9) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h9);
-        decoded_reg_strb.CRC_CFG_REG = cpuif_req_masked & (cpuif_addr == 6'ha);
+        decoded_reg_strb.CNT_TOTAL_WORDS[1] = cpuif_req_masked & (cpuif_addr == 6'ha) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'ha);
-        decoded_reg_strb.HIT_RATE_THRESH_REG = cpuif_req_masked & (cpuif_addr == 6'hb);
+        decoded_reg_strb.CNT_TOTAL_WORDS[2] = cpuif_req_masked & (cpuif_addr == 6'hb) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'hb);
-        decoded_reg_strb.CNT_TOTAL_WORDS[0] = cpuif_req_masked & (cpuif_addr == 6'hc) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_TOTAL_WORDS[3] = cpuif_req_masked & (cpuif_addr == 6'hc) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'hc);
-        decoded_reg_strb.CNT_TOTAL_WORDS[1] = cpuif_req_masked & (cpuif_addr == 6'hd) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_KEY_FRAMES[0] = cpuif_req_masked & (cpuif_addr == 6'hd) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'hd);
-        decoded_reg_strb.CNT_TOTAL_WORDS[2] = cpuif_req_masked & (cpuif_addr == 6'he) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_KEY_FRAMES[1] = cpuif_req_masked & (cpuif_addr == 6'he) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'he);
-        decoded_reg_strb.CNT_TOTAL_WORDS[3] = cpuif_req_masked & (cpuif_addr == 6'hf) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_KEY_FRAMES[2] = cpuif_req_masked & (cpuif_addr == 6'hf) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'hf);
-        decoded_reg_strb.CNT_KEY_FRAMES[0] = cpuif_req_masked & (cpuif_addr == 6'h10) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_KEY_FRAMES[3] = cpuif_req_masked & (cpuif_addr == 6'h10) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h10);
-        decoded_reg_strb.CNT_KEY_FRAMES[1] = cpuif_req_masked & (cpuif_addr == 6'h11) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_RAW_FRAMES[0] = cpuif_req_masked & (cpuif_addr == 6'h11) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h11);
-        decoded_reg_strb.CNT_KEY_FRAMES[2] = cpuif_req_masked & (cpuif_addr == 6'h12) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_RAW_FRAMES[1] = cpuif_req_masked & (cpuif_addr == 6'h12) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h12);
-        decoded_reg_strb.CNT_KEY_FRAMES[3] = cpuif_req_masked & (cpuif_addr == 6'h13) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_RAW_FRAMES[2] = cpuif_req_masked & (cpuif_addr == 6'h13) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h13);
-        decoded_reg_strb.CNT_RAW_FRAMES[0] = cpuif_req_masked & (cpuif_addr == 6'h14) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_RAW_FRAMES[3] = cpuif_req_masked & (cpuif_addr == 6'h14) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h14);
-        decoded_reg_strb.CNT_RAW_FRAMES[1] = cpuif_req_masked & (cpuif_addr == 6'h15) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_SYNC_FRAMES[0] = cpuif_req_masked & (cpuif_addr == 6'h15) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h15);
-        decoded_reg_strb.CNT_RAW_FRAMES[2] = cpuif_req_masked & (cpuif_addr == 6'h16) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_SYNC_FRAMES[1] = cpuif_req_masked & (cpuif_addr == 6'h16) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h16);
-        decoded_reg_strb.CNT_RAW_FRAMES[3] = cpuif_req_masked & (cpuif_addr == 6'h17) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_SYNC_FRAMES[2] = cpuif_req_masked & (cpuif_addr == 6'h17) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h17);
-        decoded_reg_strb.CNT_SYNC_FRAMES[0] = cpuif_req_masked & (cpuif_addr == 6'h18) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_SYNC_FRAMES[3] = cpuif_req_masked & (cpuif_addr == 6'h18) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h18);
-        decoded_reg_strb.CNT_SYNC_FRAMES[1] = cpuif_req_masked & (cpuif_addr == 6'h19) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_REFRESH_FRAMES[0] = cpuif_req_masked & (cpuif_addr == 6'h19) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h19);
-        decoded_reg_strb.CNT_SYNC_FRAMES[2] = cpuif_req_masked & (cpuif_addr == 6'h1a) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_REFRESH_FRAMES[1] = cpuif_req_masked & (cpuif_addr == 6'h1a) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h1a);
-        decoded_reg_strb.CNT_SYNC_FRAMES[3] = cpuif_req_masked & (cpuif_addr == 6'h1b) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_REFRESH_FRAMES[2] = cpuif_req_masked & (cpuif_addr == 6'h1b) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h1b);
-        decoded_reg_strb.CNT_BF_FILTERED[0] = cpuif_req_masked & (cpuif_addr == 6'h1c) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_REFRESH_FRAMES[3] = cpuif_req_masked & (cpuif_addr == 6'h1c) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h1c);
-        decoded_reg_strb.CNT_BF_FILTERED[1] = cpuif_req_masked & (cpuif_addr == 6'h1d) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_BF_FILTERED[0] = cpuif_req_masked & (cpuif_addr == 6'h1d) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h1d);
-        decoded_reg_strb.CNT_BF_FILTERED[2] = cpuif_req_masked & (cpuif_addr == 6'h1e) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_BF_FILTERED[1] = cpuif_req_masked & (cpuif_addr == 6'h1e) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h1e);
-        decoded_reg_strb.CNT_BF_FILTERED[3] = cpuif_req_masked & (cpuif_addr == 6'h1f) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_BF_FILTERED[2] = cpuif_req_masked & (cpuif_addr == 6'h1f) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h1f);
-        decoded_reg_strb.SDR_CLK_DIV_LO = cpuif_req_masked & (cpuif_addr == 6'h20);
+        decoded_reg_strb.CNT_BF_FILTERED[3] = cpuif_req_masked & (cpuif_addr == 6'h20) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h20);
-        decoded_reg_strb.SDR_CLK_DIV_HI = cpuif_req_masked & (cpuif_addr == 6'h21);
+        decoded_reg_strb.SDR_CLK_DIV_LO = cpuif_req_masked & (cpuif_addr == 6'h21);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h21);
-        decoded_reg_strb.I2C_CTRL_REG = cpuif_req_masked & (cpuif_addr == 6'h22);
+        decoded_reg_strb.SDR_CLK_DIV_HI = cpuif_req_masked & (cpuif_addr == 6'h22);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h22);
-        decoded_reg_strb.I2C_CLK_DIV_LO = cpuif_req_masked & (cpuif_addr == 6'h23);
+        decoded_reg_strb.I2C_CTRL_REG = cpuif_req_masked & (cpuif_addr == 6'h23);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h23);
-        decoded_reg_strb.I2C_CLK_DIV_HI = cpuif_req_masked & (cpuif_addr == 6'h24);
+        decoded_reg_strb.I2C_CLK_DIV_LO = cpuif_req_masked & (cpuif_addr == 6'h24);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h24);
-        decoded_reg_strb.I2C_SENSOR_EN = cpuif_req_masked & (cpuif_addr == 6'h25);
+        decoded_reg_strb.I2C_CLK_DIV_HI = cpuif_req_masked & (cpuif_addr == 6'h25);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h25);
-        decoded_reg_strb.I2C_SENSOR_ADDR0 = cpuif_req_masked & (cpuif_addr == 6'h26);
+        decoded_reg_strb.I2C_SENSOR_EN = cpuif_req_masked & (cpuif_addr == 6'h26);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h26);
-        decoded_reg_strb.I2C_SENSOR_ADDR1 = cpuif_req_masked & (cpuif_addr == 6'h27);
+        decoded_reg_strb.I2C_SENSOR_ADDR0 = cpuif_req_masked & (cpuif_addr == 6'h27);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h27);
-        decoded_reg_strb.I2C_SENSOR_ADDR2 = cpuif_req_masked & (cpuif_addr == 6'h28);
+        decoded_reg_strb.I2C_SENSOR_ADDR1 = cpuif_req_masked & (cpuif_addr == 6'h28);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h28);
-        decoded_reg_strb.I2C_SENSOR_ADDR3 = cpuif_req_masked & (cpuif_addr == 6'h29);
+        decoded_reg_strb.I2C_SENSOR_ADDR2 = cpuif_req_masked & (cpuif_addr == 6'h29);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h29);
-        decoded_reg_strb.I2C_STATUS_REG = cpuif_req_masked & (cpuif_addr == 6'h2a) & !cpuif_req_is_wr;
+        decoded_reg_strb.I2C_SENSOR_ADDR3 = cpuif_req_masked & (cpuif_addr == 6'h2a);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h2a);
-        decoded_reg_strb.I2C_TIMEOUT_REG = cpuif_req_masked & (cpuif_addr == 6'h2b);
+        decoded_reg_strb.I2C_STATUS_REG = cpuif_req_masked & (cpuif_addr == 6'h2b) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h2b);
+        decoded_reg_strb.I2C_TIMEOUT_REG = cpuif_req_masked & (cpuif_addr == 6'h2c);
+        is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h2c);
+        decoded_reg_strb.I2C_POLL_PERIOD_REG = cpuif_req_masked & (cpuif_addr == 6'h2d);
+        is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h2d);
+        decoded_reg_strb.I2C_SENSOR_ERR_REG = cpuif_req_masked & (cpuif_addr == 6'h2e);
+        is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h2e);
         decoded_err = ~is_valid_addr & decoded_req;
     end
 
@@ -223,11 +229,11 @@ module tx_regs (
             struct {
                 logic next;
                 logic load_next;
-            } soft_reset;
+            } refresh_en;
             struct {
-                logic [4:0] next;
+                logic [1:0] next;
                 logic load_next;
-            } reserved;
+            } refresh_period;
         } CTRL_REG;
         struct {
             struct {
@@ -243,9 +249,9 @@ module tx_regs (
                 logic load_next;
             } aging_disable;
             struct {
-                logic [3:0] next;
+                logic next;
                 logic load_next;
-            } reserved;
+            } bf_en;
         } MODE_REG;
         struct {
             struct {
@@ -261,24 +267,6 @@ module tx_regs (
         } AGING_PERIOD_HI;
         struct {
             struct {
-                logic next;
-                logic load_next;
-            } bf_en;
-            struct {
-                logic next;
-                logic load_next;
-            } force_rotate;
-            struct {
-                logic next;
-                logic load_next;
-            } bf_reset;
-            struct {
-                logic [4:0] next;
-                logic load_next;
-            } reserved;
-        } BF_CTRL_REG;
-        struct {
-            struct {
                 logic [7:0] next;
                 logic load_next;
             } slru_thresh;
@@ -287,15 +275,15 @@ module tx_regs (
             struct {
                 logic next;
                 logic load_next;
-            } flush_dict_cmd;
+            } soft_reset;
             struct {
                 logic next;
                 logic load_next;
             } clr_counters_cmd;
             struct {
-                logic [5:0] next;
+                logic next;
                 logic load_next;
-            } reserved;
+            } force_reset;
         } CMD_REG;
         struct {
             struct {
@@ -305,15 +293,7 @@ module tx_regs (
             struct {
                 logic next;
                 logic load_next;
-            } reserved_1;
-            struct {
-                logic next;
-                logic load_next;
             } aging_event;
-            struct {
-                logic next;
-                logic load_next;
-            } high_hit_rate;
             struct {
                 logic next;
                 logic load_next;
@@ -339,15 +319,7 @@ module tx_regs (
             struct {
                 logic next;
                 logic load_next;
-            } reserved_1;
-            struct {
-                logic next;
-                logic load_next;
             } aging_event;
-            struct {
-                logic next;
-                logic load_next;
-            } high_hit_rate;
             struct {
                 logic next;
                 logic load_next;
@@ -355,40 +327,8 @@ module tx_regs (
             struct {
                 logic next;
                 logic load_next;
-            } i2c_nack;
-            struct {
-                logic next;
-                logic load_next;
-            } i2c_timeout;
-            struct {
-                logic next;
-                logic load_next;
             } i2c_bus_err;
         } INT_STATUS_REG;
-        struct {
-            struct {
-                logic next;
-                logic load_next;
-            } crc_en;
-            struct {
-                logic [1:0] next;
-                logic load_next;
-            } crc_mode;
-            struct {
-                logic [2:0] next;
-                logic load_next;
-            } block_size;
-            struct {
-                logic [1:0] next;
-                logic load_next;
-            } reserved;
-        } CRC_CFG_REG;
-        struct {
-            struct {
-                logic [7:0] next;
-                logic load_next;
-            } thresh_val;
-        } HIT_RATE_THRESH_REG;
         struct {
             struct {
                 logic [7:0] next;
@@ -483,6 +423,46 @@ module tx_regs (
                 logic load_next;
             } val;
         } I2C_TIMEOUT_REG;
+        struct {
+            struct {
+                logic [7:0] next;
+                logic load_next;
+            } period;
+        } I2C_POLL_PERIOD_REG;
+        struct {
+            struct {
+                logic next;
+                logic load_next;
+            } nack_0;
+            struct {
+                logic next;
+                logic load_next;
+            } nack_1;
+            struct {
+                logic next;
+                logic load_next;
+            } nack_2;
+            struct {
+                logic next;
+                logic load_next;
+            } nack_3;
+            struct {
+                logic next;
+                logic load_next;
+            } timeout_0;
+            struct {
+                logic next;
+                logic load_next;
+            } timeout_1;
+            struct {
+                logic next;
+                logic load_next;
+            } timeout_2;
+            struct {
+                logic next;
+                logic load_next;
+            } timeout_3;
+        } I2C_SENSOR_ERR_REG;
     } field_combo_t;
     field_combo_t field_combo;
 
@@ -496,10 +476,10 @@ module tx_regs (
             } bypass_en;
             struct {
                 logic value;
-            } soft_reset;
+            } refresh_en;
             struct {
-                logic [4:0] value;
-            } reserved;
+                logic [1:0] value;
+            } refresh_period;
         } CTRL_REG;
         struct {
             struct {
@@ -512,8 +492,8 @@ module tx_regs (
                 logic value;
             } aging_disable;
             struct {
-                logic [3:0] value;
-            } reserved;
+                logic value;
+            } bf_en;
         } MODE_REG;
         struct {
             struct {
@@ -527,33 +507,19 @@ module tx_regs (
         } AGING_PERIOD_HI;
         struct {
             struct {
-                logic value;
-            } bf_en;
-            struct {
-                logic value;
-            } force_rotate;
-            struct {
-                logic value;
-            } bf_reset;
-            struct {
-                logic [4:0] value;
-            } reserved;
-        } BF_CTRL_REG;
-        struct {
-            struct {
                 logic [7:0] value;
             } slru_thresh;
         } SLRU_CFG_REG;
         struct {
             struct {
                 logic value;
-            } flush_dict_cmd;
+            } soft_reset;
             struct {
                 logic value;
             } clr_counters_cmd;
             struct {
-                logic [5:0] value;
-            } reserved;
+                logic value;
+            } force_reset;
         } CMD_REG;
         struct {
             struct {
@@ -561,13 +527,7 @@ module tx_regs (
             } fifo_overflow;
             struct {
                 logic value;
-            } reserved_1;
-            struct {
-                logic value;
             } aging_event;
-            struct {
-                logic value;
-            } high_hit_rate;
             struct {
                 logic value;
             } spi_addr_err;
@@ -587,45 +547,14 @@ module tx_regs (
             } fifo_overflow;
             struct {
                 logic value;
-            } reserved_1;
-            struct {
-                logic value;
             } aging_event;
-            struct {
-                logic value;
-            } high_hit_rate;
             struct {
                 logic value;
             } spi_addr_err;
             struct {
                 logic value;
-            } i2c_nack;
-            struct {
-                logic value;
-            } i2c_timeout;
-            struct {
-                logic value;
             } i2c_bus_err;
         } INT_STATUS_REG;
-        struct {
-            struct {
-                logic value;
-            } crc_en;
-            struct {
-                logic [1:0] value;
-            } crc_mode;
-            struct {
-                logic [2:0] value;
-            } block_size;
-            struct {
-                logic [1:0] value;
-            } reserved;
-        } CRC_CFG_REG;
-        struct {
-            struct {
-                logic [7:0] value;
-            } thresh_val;
-        } HIT_RATE_THRESH_REG;
         struct {
             struct {
                 logic [7:0] value;
@@ -702,6 +631,37 @@ module tx_regs (
                 logic [7:0] value;
             } val;
         } I2C_TIMEOUT_REG;
+        struct {
+            struct {
+                logic [7:0] value;
+            } period;
+        } I2C_POLL_PERIOD_REG;
+        struct {
+            struct {
+                logic value;
+            } nack_0;
+            struct {
+                logic value;
+            } nack_1;
+            struct {
+                logic value;
+            } nack_2;
+            struct {
+                logic value;
+            } nack_3;
+            struct {
+                logic value;
+            } timeout_0;
+            struct {
+                logic value;
+            } timeout_1;
+            struct {
+                logic value;
+            } timeout_2;
+            struct {
+                logic value;
+            } timeout_3;
+        } I2C_SENSOR_ERR_REG;
     } field_storage_t;
     field_storage_t field_storage;
 
@@ -711,7 +671,10 @@ module tx_regs (
         automatic logic load_next_c;
         next_c = field_storage.CTRL_REG.tx_en.value;
         load_next_c = '0;
-        if(decoded_reg_strb.CTRL_REG && decoded_req_is_wr) begin // SW write
+        if(hwif_in.CTRL_REG.tx_en.hwclr) begin // HW Clear
+            next_c = '0;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.CTRL_REG && decoded_req_is_wr) begin // SW write
             next_c = (field_storage.CTRL_REG.tx_en.value & ~decoded_wr_biten[0:0]) | (decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
             load_next_c = '1;
         end
@@ -751,52 +714,52 @@ module tx_regs (
         end
     end
     assign hwif_out.CTRL_REG.bypass_en.value = field_storage.CTRL_REG.bypass_en.value;
-    // Field: tx_regs.CTRL_REG.soft_reset
+    // Field: tx_regs.CTRL_REG.refresh_en
     always_comb begin
         automatic logic [0:0] next_c;
         automatic logic load_next_c;
-        next_c = field_storage.CTRL_REG.soft_reset.value;
+        next_c = field_storage.CTRL_REG.refresh_en.value;
         load_next_c = '0;
         if(decoded_reg_strb.CTRL_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.CTRL_REG.soft_reset.value & ~decoded_wr_biten[2:2]) | (decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
+            next_c = (field_storage.CTRL_REG.refresh_en.value & ~decoded_wr_biten[2:2]) | (decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
             load_next_c = '1;
         end
-        field_combo.CTRL_REG.soft_reset.next = next_c;
-        field_combo.CTRL_REG.soft_reset.load_next = load_next_c;
+        field_combo.CTRL_REG.refresh_en.next = next_c;
+        field_combo.CTRL_REG.refresh_en.load_next = load_next_c;
     end
     always_ff @(posedge clk) begin
         if(rst) begin
-            field_storage.CTRL_REG.soft_reset.value <= 1'h0;
+            field_storage.CTRL_REG.refresh_en.value <= 1'h0;
         end else begin
-            if(field_combo.CTRL_REG.soft_reset.load_next) begin
-                field_storage.CTRL_REG.soft_reset.value <= field_combo.CTRL_REG.soft_reset.next;
+            if(field_combo.CTRL_REG.refresh_en.load_next) begin
+                field_storage.CTRL_REG.refresh_en.value <= field_combo.CTRL_REG.refresh_en.next;
             end
         end
     end
-    assign hwif_out.CTRL_REG.soft_reset.value = field_storage.CTRL_REG.soft_reset.value;
-    // Field: tx_regs.CTRL_REG.reserved
+    assign hwif_out.CTRL_REG.refresh_en.value = field_storage.CTRL_REG.refresh_en.value;
+    // Field: tx_regs.CTRL_REG.refresh_period
     always_comb begin
-        automatic logic [4:0] next_c;
+        automatic logic [1:0] next_c;
         automatic logic load_next_c;
-        next_c = field_storage.CTRL_REG.reserved.value;
+        next_c = field_storage.CTRL_REG.refresh_period.value;
         load_next_c = '0;
         if(decoded_reg_strb.CTRL_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.CTRL_REG.reserved.value & ~decoded_wr_biten[7:3]) | (decoded_wr_data[7:3] & decoded_wr_biten[7:3]);
+            next_c = (field_storage.CTRL_REG.refresh_period.value & ~decoded_wr_biten[4:3]) | (decoded_wr_data[4:3] & decoded_wr_biten[4:3]);
             load_next_c = '1;
         end
-        field_combo.CTRL_REG.reserved.next = next_c;
-        field_combo.CTRL_REG.reserved.load_next = load_next_c;
+        field_combo.CTRL_REG.refresh_period.next = next_c;
+        field_combo.CTRL_REG.refresh_period.load_next = load_next_c;
     end
     always_ff @(posedge clk) begin
         if(rst) begin
-            field_storage.CTRL_REG.reserved.value <= 5'h0;
+            field_storage.CTRL_REG.refresh_period.value <= 2'h0;
         end else begin
-            if(field_combo.CTRL_REG.reserved.load_next) begin
-                field_storage.CTRL_REG.reserved.value <= field_combo.CTRL_REG.reserved.next;
+            if(field_combo.CTRL_REG.refresh_period.load_next) begin
+                field_storage.CTRL_REG.refresh_period.value <= field_combo.CTRL_REG.refresh_period.next;
             end
         end
     end
-    assign hwif_out.CTRL_REG.reserved.value = field_storage.CTRL_REG.reserved.value;
+    assign hwif_out.CTRL_REG.refresh_period.value = field_storage.CTRL_REG.refresh_period.value;
     // Field: tx_regs.MODE_REG.algo_sel
     always_comb begin
         automatic logic [1:0] next_c;
@@ -866,29 +829,29 @@ module tx_regs (
         end
     end
     assign hwif_out.MODE_REG.aging_disable.value = field_storage.MODE_REG.aging_disable.value;
-    // Field: tx_regs.MODE_REG.reserved
+    // Field: tx_regs.MODE_REG.bf_en
     always_comb begin
-        automatic logic [3:0] next_c;
+        automatic logic [0:0] next_c;
         automatic logic load_next_c;
-        next_c = field_storage.MODE_REG.reserved.value;
+        next_c = field_storage.MODE_REG.bf_en.value;
         load_next_c = '0;
         if(decoded_reg_strb.MODE_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.MODE_REG.reserved.value & ~decoded_wr_biten[7:4]) | (decoded_wr_data[7:4] & decoded_wr_biten[7:4]);
+            next_c = (field_storage.MODE_REG.bf_en.value & ~decoded_wr_biten[4:4]) | (decoded_wr_data[4:4] & decoded_wr_biten[4:4]);
             load_next_c = '1;
         end
-        field_combo.MODE_REG.reserved.next = next_c;
-        field_combo.MODE_REG.reserved.load_next = load_next_c;
+        field_combo.MODE_REG.bf_en.next = next_c;
+        field_combo.MODE_REG.bf_en.load_next = load_next_c;
     end
     always_ff @(posedge clk) begin
         if(rst) begin
-            field_storage.MODE_REG.reserved.value <= 4'h0;
+            field_storage.MODE_REG.bf_en.value <= 1'h1;
         end else begin
-            if(field_combo.MODE_REG.reserved.load_next) begin
-                field_storage.MODE_REG.reserved.value <= field_combo.MODE_REG.reserved.next;
+            if(field_combo.MODE_REG.bf_en.load_next) begin
+                field_storage.MODE_REG.bf_en.value <= field_combo.MODE_REG.bf_en.next;
             end
         end
     end
-    assign hwif_out.MODE_REG.reserved.value = field_storage.MODE_REG.reserved.value;
+    assign hwif_out.MODE_REG.bf_en.value = field_storage.MODE_REG.bf_en.value;
     // Field: tx_regs.AGING_PERIOD_LO.val
     always_comb begin
         automatic logic [7:0] next_c;
@@ -935,104 +898,6 @@ module tx_regs (
         end
     end
     assign hwif_out.AGING_PERIOD_HI.val.value = field_storage.AGING_PERIOD_HI.val.value;
-    // Field: tx_regs.BF_CTRL_REG.bf_en
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.BF_CTRL_REG.bf_en.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.BF_CTRL_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.BF_CTRL_REG.bf_en.value & ~decoded_wr_biten[0:0]) | (decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
-            load_next_c = '1;
-        end
-        field_combo.BF_CTRL_REG.bf_en.next = next_c;
-        field_combo.BF_CTRL_REG.bf_en.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.BF_CTRL_REG.bf_en.value <= 1'h1;
-        end else begin
-            if(field_combo.BF_CTRL_REG.bf_en.load_next) begin
-                field_storage.BF_CTRL_REG.bf_en.value <= field_combo.BF_CTRL_REG.bf_en.next;
-            end
-        end
-    end
-    assign hwif_out.BF_CTRL_REG.bf_en.value = field_storage.BF_CTRL_REG.bf_en.value;
-    // Field: tx_regs.BF_CTRL_REG.force_rotate
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.BF_CTRL_REG.force_rotate.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.BF_CTRL_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.BF_CTRL_REG.force_rotate.value & ~decoded_wr_biten[1:1]) | (decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
-            load_next_c = '1;
-        end else begin // singlepulse clears back to 0
-            next_c = '0;
-            load_next_c = '1;
-        end
-        field_combo.BF_CTRL_REG.force_rotate.next = next_c;
-        field_combo.BF_CTRL_REG.force_rotate.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.BF_CTRL_REG.force_rotate.value <= 1'h0;
-        end else begin
-            if(field_combo.BF_CTRL_REG.force_rotate.load_next) begin
-                field_storage.BF_CTRL_REG.force_rotate.value <= field_combo.BF_CTRL_REG.force_rotate.next;
-            end
-        end
-    end
-    assign hwif_out.BF_CTRL_REG.force_rotate.value = field_storage.BF_CTRL_REG.force_rotate.value;
-    // Field: tx_regs.BF_CTRL_REG.bf_reset
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.BF_CTRL_REG.bf_reset.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.BF_CTRL_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.BF_CTRL_REG.bf_reset.value & ~decoded_wr_biten[2:2]) | (decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
-            load_next_c = '1;
-        end else begin // singlepulse clears back to 0
-            next_c = '0;
-            load_next_c = '1;
-        end
-        field_combo.BF_CTRL_REG.bf_reset.next = next_c;
-        field_combo.BF_CTRL_REG.bf_reset.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.BF_CTRL_REG.bf_reset.value <= 1'h0;
-        end else begin
-            if(field_combo.BF_CTRL_REG.bf_reset.load_next) begin
-                field_storage.BF_CTRL_REG.bf_reset.value <= field_combo.BF_CTRL_REG.bf_reset.next;
-            end
-        end
-    end
-    assign hwif_out.BF_CTRL_REG.bf_reset.value = field_storage.BF_CTRL_REG.bf_reset.value;
-    // Field: tx_regs.BF_CTRL_REG.reserved
-    always_comb begin
-        automatic logic [4:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.BF_CTRL_REG.reserved.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.BF_CTRL_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.BF_CTRL_REG.reserved.value & ~decoded_wr_biten[7:3]) | (decoded_wr_data[7:3] & decoded_wr_biten[7:3]);
-            load_next_c = '1;
-        end
-        field_combo.BF_CTRL_REG.reserved.next = next_c;
-        field_combo.BF_CTRL_REG.reserved.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.BF_CTRL_REG.reserved.value <= 5'h0;
-        end else begin
-            if(field_combo.BF_CTRL_REG.reserved.load_next) begin
-                field_storage.BF_CTRL_REG.reserved.value <= field_combo.BF_CTRL_REG.reserved.next;
-            end
-        end
-    end
-    assign hwif_out.BF_CTRL_REG.reserved.value = field_storage.BF_CTRL_REG.reserved.value;
     // Field: tx_regs.SLRU_CFG_REG.slru_thresh
     always_comb begin
         automatic logic [7:0] next_c;
@@ -1056,32 +921,35 @@ module tx_regs (
         end
     end
     assign hwif_out.SLRU_CFG_REG.slru_thresh.value = field_storage.SLRU_CFG_REG.slru_thresh.value;
-    // Field: tx_regs.CMD_REG.flush_dict_cmd
+    // Field: tx_regs.CMD_REG.soft_reset
     always_comb begin
         automatic logic [0:0] next_c;
         automatic logic load_next_c;
-        next_c = field_storage.CMD_REG.flush_dict_cmd.value;
+        next_c = field_storage.CMD_REG.soft_reset.value;
         load_next_c = '0;
-        if(decoded_reg_strb.CMD_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.CMD_REG.flush_dict_cmd.value & ~decoded_wr_biten[0:0]) | (decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
+        if(hwif_in.CMD_REG.soft_reset.hwset) begin // HW Set
+            next_c = '1;
             load_next_c = '1;
-        end else begin // singlepulse clears back to 0
+        end else if(hwif_in.CMD_REG.soft_reset.hwclr) begin // HW Clear
             next_c = '0;
             load_next_c = '1;
+        end else if(decoded_reg_strb.CMD_REG && decoded_req_is_wr) begin // SW write 1 set
+            next_c = field_storage.CMD_REG.soft_reset.value | (decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
+            load_next_c = '1;
         end
-        field_combo.CMD_REG.flush_dict_cmd.next = next_c;
-        field_combo.CMD_REG.flush_dict_cmd.load_next = load_next_c;
+        field_combo.CMD_REG.soft_reset.next = next_c;
+        field_combo.CMD_REG.soft_reset.load_next = load_next_c;
     end
     always_ff @(posedge clk) begin
         if(rst) begin
-            field_storage.CMD_REG.flush_dict_cmd.value <= 1'h0;
+            field_storage.CMD_REG.soft_reset.value <= 1'h0;
         end else begin
-            if(field_combo.CMD_REG.flush_dict_cmd.load_next) begin
-                field_storage.CMD_REG.flush_dict_cmd.value <= field_combo.CMD_REG.flush_dict_cmd.next;
+            if(field_combo.CMD_REG.soft_reset.load_next) begin
+                field_storage.CMD_REG.soft_reset.value <= field_combo.CMD_REG.soft_reset.next;
             end
         end
     end
-    assign hwif_out.CMD_REG.flush_dict_cmd.value = field_storage.CMD_REG.flush_dict_cmd.value;
+    assign hwif_out.CMD_REG.soft_reset.value = field_storage.CMD_REG.soft_reset.value;
     // Field: tx_regs.CMD_REG.clr_counters_cmd
     always_comb begin
         automatic logic [0:0] next_c;
@@ -1108,29 +976,32 @@ module tx_regs (
         end
     end
     assign hwif_out.CMD_REG.clr_counters_cmd.value = field_storage.CMD_REG.clr_counters_cmd.value;
-    // Field: tx_regs.CMD_REG.reserved
+    // Field: tx_regs.CMD_REG.force_reset
     always_comb begin
-        automatic logic [5:0] next_c;
+        automatic logic [0:0] next_c;
         automatic logic load_next_c;
-        next_c = field_storage.CMD_REG.reserved.value;
+        next_c = field_storage.CMD_REG.force_reset.value;
         load_next_c = '0;
         if(decoded_reg_strb.CMD_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.CMD_REG.reserved.value & ~decoded_wr_biten[7:2]) | (decoded_wr_data[7:2] & decoded_wr_biten[7:2]);
+            next_c = (field_storage.CMD_REG.force_reset.value & ~decoded_wr_biten[2:2]) | (decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
+            load_next_c = '1;
+        end else begin // singlepulse clears back to 0
+            next_c = '0;
             load_next_c = '1;
         end
-        field_combo.CMD_REG.reserved.next = next_c;
-        field_combo.CMD_REG.reserved.load_next = load_next_c;
+        field_combo.CMD_REG.force_reset.next = next_c;
+        field_combo.CMD_REG.force_reset.load_next = load_next_c;
     end
     always_ff @(posedge clk) begin
         if(rst) begin
-            field_storage.CMD_REG.reserved.value <= 6'h0;
+            field_storage.CMD_REG.force_reset.value <= 1'h0;
         end else begin
-            if(field_combo.CMD_REG.reserved.load_next) begin
-                field_storage.CMD_REG.reserved.value <= field_combo.CMD_REG.reserved.next;
+            if(field_combo.CMD_REG.force_reset.load_next) begin
+                field_storage.CMD_REG.force_reset.value <= field_combo.CMD_REG.force_reset.next;
             end
         end
     end
-    assign hwif_out.CMD_REG.reserved.value = field_storage.CMD_REG.reserved.value;
+    assign hwif_out.CMD_REG.force_reset.value = field_storage.CMD_REG.force_reset.value;
     // Field: tx_regs.INT_ENABLE_REG.fifo_overflow
     always_comb begin
         automatic logic [0:0] next_c;
@@ -1154,29 +1025,6 @@ module tx_regs (
         end
     end
     assign hwif_out.INT_ENABLE_REG.fifo_overflow.value = field_storage.INT_ENABLE_REG.fifo_overflow.value;
-    // Field: tx_regs.INT_ENABLE_REG.reserved_1
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.INT_ENABLE_REG.reserved_1.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.INT_ENABLE_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.INT_ENABLE_REG.reserved_1.value & ~decoded_wr_biten[1:1]) | (decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
-            load_next_c = '1;
-        end
-        field_combo.INT_ENABLE_REG.reserved_1.next = next_c;
-        field_combo.INT_ENABLE_REG.reserved_1.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.INT_ENABLE_REG.reserved_1.value <= 1'h0;
-        end else begin
-            if(field_combo.INT_ENABLE_REG.reserved_1.load_next) begin
-                field_storage.INT_ENABLE_REG.reserved_1.value <= field_combo.INT_ENABLE_REG.reserved_1.next;
-            end
-        end
-    end
-    assign hwif_out.INT_ENABLE_REG.reserved_1.value = field_storage.INT_ENABLE_REG.reserved_1.value;
     // Field: tx_regs.INT_ENABLE_REG.aging_event
     always_comb begin
         automatic logic [0:0] next_c;
@@ -1184,7 +1032,7 @@ module tx_regs (
         next_c = field_storage.INT_ENABLE_REG.aging_event.value;
         load_next_c = '0;
         if(decoded_reg_strb.INT_ENABLE_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.INT_ENABLE_REG.aging_event.value & ~decoded_wr_biten[2:2]) | (decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
+            next_c = (field_storage.INT_ENABLE_REG.aging_event.value & ~decoded_wr_biten[1:1]) | (decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
             load_next_c = '1;
         end
         field_combo.INT_ENABLE_REG.aging_event.next = next_c;
@@ -1200,29 +1048,6 @@ module tx_regs (
         end
     end
     assign hwif_out.INT_ENABLE_REG.aging_event.value = field_storage.INT_ENABLE_REG.aging_event.value;
-    // Field: tx_regs.INT_ENABLE_REG.high_hit_rate
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.INT_ENABLE_REG.high_hit_rate.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.INT_ENABLE_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.INT_ENABLE_REG.high_hit_rate.value & ~decoded_wr_biten[3:3]) | (decoded_wr_data[3:3] & decoded_wr_biten[3:3]);
-            load_next_c = '1;
-        end
-        field_combo.INT_ENABLE_REG.high_hit_rate.next = next_c;
-        field_combo.INT_ENABLE_REG.high_hit_rate.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.INT_ENABLE_REG.high_hit_rate.value <= 1'h0;
-        end else begin
-            if(field_combo.INT_ENABLE_REG.high_hit_rate.load_next) begin
-                field_storage.INT_ENABLE_REG.high_hit_rate.value <= field_combo.INT_ENABLE_REG.high_hit_rate.next;
-            end
-        end
-    end
-    assign hwif_out.INT_ENABLE_REG.high_hit_rate.value = field_storage.INT_ENABLE_REG.high_hit_rate.value;
     // Field: tx_regs.INT_ENABLE_REG.spi_addr_err
     always_comb begin
         automatic logic [0:0] next_c;
@@ -1230,7 +1055,7 @@ module tx_regs (
         next_c = field_storage.INT_ENABLE_REG.spi_addr_err.value;
         load_next_c = '0;
         if(decoded_reg_strb.INT_ENABLE_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.INT_ENABLE_REG.spi_addr_err.value & ~decoded_wr_biten[4:4]) | (decoded_wr_data[4:4] & decoded_wr_biten[4:4]);
+            next_c = (field_storage.INT_ENABLE_REG.spi_addr_err.value & ~decoded_wr_biten[2:2]) | (decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
             load_next_c = '1;
         end
         field_combo.INT_ENABLE_REG.spi_addr_err.next = next_c;
@@ -1253,7 +1078,7 @@ module tx_regs (
         next_c = field_storage.INT_ENABLE_REG.i2c_nack.value;
         load_next_c = '0;
         if(decoded_reg_strb.INT_ENABLE_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.INT_ENABLE_REG.i2c_nack.value & ~decoded_wr_biten[5:5]) | (decoded_wr_data[5:5] & decoded_wr_biten[5:5]);
+            next_c = (field_storage.INT_ENABLE_REG.i2c_nack.value & ~decoded_wr_biten[3:3]) | (decoded_wr_data[3:3] & decoded_wr_biten[3:3]);
             load_next_c = '1;
         end
         field_combo.INT_ENABLE_REG.i2c_nack.next = next_c;
@@ -1276,7 +1101,7 @@ module tx_regs (
         next_c = field_storage.INT_ENABLE_REG.i2c_timeout.value;
         load_next_c = '0;
         if(decoded_reg_strb.INT_ENABLE_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.INT_ENABLE_REG.i2c_timeout.value & ~decoded_wr_biten[6:6]) | (decoded_wr_data[6:6] & decoded_wr_biten[6:6]);
+            next_c = (field_storage.INT_ENABLE_REG.i2c_timeout.value & ~decoded_wr_biten[4:4]) | (decoded_wr_data[4:4] & decoded_wr_biten[4:4]);
             load_next_c = '1;
         end
         field_combo.INT_ENABLE_REG.i2c_timeout.next = next_c;
@@ -1299,7 +1124,7 @@ module tx_regs (
         next_c = field_storage.INT_ENABLE_REG.i2c_bus_err.value;
         load_next_c = '0;
         if(decoded_reg_strb.INT_ENABLE_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.INT_ENABLE_REG.i2c_bus_err.value & ~decoded_wr_biten[7:7]) | (decoded_wr_data[7:7] & decoded_wr_biten[7:7]);
+            next_c = (field_storage.INT_ENABLE_REG.i2c_bus_err.value & ~decoded_wr_biten[5:5]) | (decoded_wr_data[5:5] & decoded_wr_biten[5:5]);
             load_next_c = '1;
         end
         field_combo.INT_ENABLE_REG.i2c_bus_err.next = next_c;
@@ -1341,29 +1166,6 @@ module tx_regs (
         end
     end
     assign hwif_out.INT_STATUS_REG.fifo_overflow.value = field_storage.INT_STATUS_REG.fifo_overflow.value;
-    // Field: tx_regs.INT_STATUS_REG.reserved_1
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.INT_STATUS_REG.reserved_1.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.INT_STATUS_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.INT_STATUS_REG.reserved_1.value & ~decoded_wr_biten[1:1]) | (decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
-            load_next_c = '1;
-        end
-        field_combo.INT_STATUS_REG.reserved_1.next = next_c;
-        field_combo.INT_STATUS_REG.reserved_1.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.INT_STATUS_REG.reserved_1.value <= 1'h0;
-        end else begin
-            if(field_combo.INT_STATUS_REG.reserved_1.load_next) begin
-                field_storage.INT_STATUS_REG.reserved_1.value <= field_combo.INT_STATUS_REG.reserved_1.next;
-            end
-        end
-    end
-    assign hwif_out.INT_STATUS_REG.reserved_1.value = field_storage.INT_STATUS_REG.reserved_1.value;
     // Field: tx_regs.INT_STATUS_REG.aging_event
     always_comb begin
         automatic logic [0:0] next_c;
@@ -1374,7 +1176,7 @@ module tx_regs (
             next_c = '1;
             load_next_c = '1;
         end else if(decoded_reg_strb.INT_STATUS_REG && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.INT_STATUS_REG.aging_event.value & ~(decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
+            next_c = field_storage.INT_STATUS_REG.aging_event.value & ~(decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
             load_next_c = '1;
         end
         field_combo.INT_STATUS_REG.aging_event.next = next_c;
@@ -1390,32 +1192,6 @@ module tx_regs (
         end
     end
     assign hwif_out.INT_STATUS_REG.aging_event.value = field_storage.INT_STATUS_REG.aging_event.value;
-    // Field: tx_regs.INT_STATUS_REG.high_hit_rate
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.INT_STATUS_REG.high_hit_rate.value;
-        load_next_c = '0;
-        if(hwif_in.INT_STATUS_REG.high_hit_rate.hwset) begin // HW Set
-            next_c = '1;
-            load_next_c = '1;
-        end else if(decoded_reg_strb.INT_STATUS_REG && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.INT_STATUS_REG.high_hit_rate.value & ~(decoded_wr_data[3:3] & decoded_wr_biten[3:3]);
-            load_next_c = '1;
-        end
-        field_combo.INT_STATUS_REG.high_hit_rate.next = next_c;
-        field_combo.INT_STATUS_REG.high_hit_rate.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.INT_STATUS_REG.high_hit_rate.value <= 1'h0;
-        end else begin
-            if(field_combo.INT_STATUS_REG.high_hit_rate.load_next) begin
-                field_storage.INT_STATUS_REG.high_hit_rate.value <= field_combo.INT_STATUS_REG.high_hit_rate.next;
-            end
-        end
-    end
-    assign hwif_out.INT_STATUS_REG.high_hit_rate.value = field_storage.INT_STATUS_REG.high_hit_rate.value;
     // Field: tx_regs.INT_STATUS_REG.spi_addr_err
     always_comb begin
         automatic logic [0:0] next_c;
@@ -1426,7 +1202,7 @@ module tx_regs (
             next_c = '1;
             load_next_c = '1;
         end else if(decoded_reg_strb.INT_STATUS_REG && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.INT_STATUS_REG.spi_addr_err.value & ~(decoded_wr_data[4:4] & decoded_wr_biten[4:4]);
+            next_c = field_storage.INT_STATUS_REG.spi_addr_err.value & ~(decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
             load_next_c = '1;
         end
         field_combo.INT_STATUS_REG.spi_addr_err.next = next_c;
@@ -1442,58 +1218,8 @@ module tx_regs (
         end
     end
     assign hwif_out.INT_STATUS_REG.spi_addr_err.value = field_storage.INT_STATUS_REG.spi_addr_err.value;
-    // Field: tx_regs.INT_STATUS_REG.i2c_nack
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.INT_STATUS_REG.i2c_nack.value;
-        load_next_c = '0;
-        if(hwif_in.INT_STATUS_REG.i2c_nack.hwset) begin // HW Set
-            next_c = '1;
-            load_next_c = '1;
-        end else if(decoded_reg_strb.INT_STATUS_REG && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.INT_STATUS_REG.i2c_nack.value & ~(decoded_wr_data[5:5] & decoded_wr_biten[5:5]);
-            load_next_c = '1;
-        end
-        field_combo.INT_STATUS_REG.i2c_nack.next = next_c;
-        field_combo.INT_STATUS_REG.i2c_nack.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.INT_STATUS_REG.i2c_nack.value <= 1'h0;
-        end else begin
-            if(field_combo.INT_STATUS_REG.i2c_nack.load_next) begin
-                field_storage.INT_STATUS_REG.i2c_nack.value <= field_combo.INT_STATUS_REG.i2c_nack.next;
-            end
-        end
-    end
-    assign hwif_out.INT_STATUS_REG.i2c_nack.value = field_storage.INT_STATUS_REG.i2c_nack.value;
-    // Field: tx_regs.INT_STATUS_REG.i2c_timeout
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.INT_STATUS_REG.i2c_timeout.value;
-        load_next_c = '0;
-        if(hwif_in.INT_STATUS_REG.i2c_timeout.hwset) begin // HW Set
-            next_c = '1;
-            load_next_c = '1;
-        end else if(decoded_reg_strb.INT_STATUS_REG && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.INT_STATUS_REG.i2c_timeout.value & ~(decoded_wr_data[6:6] & decoded_wr_biten[6:6]);
-            load_next_c = '1;
-        end
-        field_combo.INT_STATUS_REG.i2c_timeout.next = next_c;
-        field_combo.INT_STATUS_REG.i2c_timeout.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.INT_STATUS_REG.i2c_timeout.value <= 1'h0;
-        end else begin
-            if(field_combo.INT_STATUS_REG.i2c_timeout.load_next) begin
-                field_storage.INT_STATUS_REG.i2c_timeout.value <= field_combo.INT_STATUS_REG.i2c_timeout.next;
-            end
-        end
-    end
-    assign hwif_out.INT_STATUS_REG.i2c_timeout.value = field_storage.INT_STATUS_REG.i2c_timeout.value;
+    assign hwif_out.INT_STATUS_REG.i2c_nack.ored = |(hwif_in.INT_STATUS_REG.i2c_nack.next);
+    assign hwif_out.INT_STATUS_REG.i2c_timeout.ored = |(hwif_in.INT_STATUS_REG.i2c_timeout.next);
     // Field: tx_regs.INT_STATUS_REG.i2c_bus_err
     always_comb begin
         automatic logic [0:0] next_c;
@@ -1504,7 +1230,7 @@ module tx_regs (
             next_c = '1;
             load_next_c = '1;
         end else if(decoded_reg_strb.INT_STATUS_REG && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.INT_STATUS_REG.i2c_bus_err.value & ~(decoded_wr_data[7:7] & decoded_wr_biten[7:7]);
+            next_c = field_storage.INT_STATUS_REG.i2c_bus_err.value & ~(decoded_wr_data[5:5] & decoded_wr_biten[5:5]);
             load_next_c = '1;
         end
         field_combo.INT_STATUS_REG.i2c_bus_err.next = next_c;
@@ -1520,121 +1246,6 @@ module tx_regs (
         end
     end
     assign hwif_out.INT_STATUS_REG.i2c_bus_err.value = field_storage.INT_STATUS_REG.i2c_bus_err.value;
-    // Field: tx_regs.CRC_CFG_REG.crc_en
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.CRC_CFG_REG.crc_en.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.CRC_CFG_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.CRC_CFG_REG.crc_en.value & ~decoded_wr_biten[0:0]) | (decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
-            load_next_c = '1;
-        end
-        field_combo.CRC_CFG_REG.crc_en.next = next_c;
-        field_combo.CRC_CFG_REG.crc_en.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.CRC_CFG_REG.crc_en.value <= 1'h1;
-        end else begin
-            if(field_combo.CRC_CFG_REG.crc_en.load_next) begin
-                field_storage.CRC_CFG_REG.crc_en.value <= field_combo.CRC_CFG_REG.crc_en.next;
-            end
-        end
-    end
-    assign hwif_out.CRC_CFG_REG.crc_en.value = field_storage.CRC_CFG_REG.crc_en.value;
-    // Field: tx_regs.CRC_CFG_REG.crc_mode
-    always_comb begin
-        automatic logic [1:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.CRC_CFG_REG.crc_mode.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.CRC_CFG_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.CRC_CFG_REG.crc_mode.value & ~decoded_wr_biten[2:1]) | (decoded_wr_data[2:1] & decoded_wr_biten[2:1]);
-            load_next_c = '1;
-        end
-        field_combo.CRC_CFG_REG.crc_mode.next = next_c;
-        field_combo.CRC_CFG_REG.crc_mode.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.CRC_CFG_REG.crc_mode.value <= 2'h0;
-        end else begin
-            if(field_combo.CRC_CFG_REG.crc_mode.load_next) begin
-                field_storage.CRC_CFG_REG.crc_mode.value <= field_combo.CRC_CFG_REG.crc_mode.next;
-            end
-        end
-    end
-    assign hwif_out.CRC_CFG_REG.crc_mode.value = field_storage.CRC_CFG_REG.crc_mode.value;
-    // Field: tx_regs.CRC_CFG_REG.block_size
-    always_comb begin
-        automatic logic [2:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.CRC_CFG_REG.block_size.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.CRC_CFG_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.CRC_CFG_REG.block_size.value & ~decoded_wr_biten[5:3]) | (decoded_wr_data[5:3] & decoded_wr_biten[5:3]);
-            load_next_c = '1;
-        end
-        field_combo.CRC_CFG_REG.block_size.next = next_c;
-        field_combo.CRC_CFG_REG.block_size.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.CRC_CFG_REG.block_size.value <= 3'h0;
-        end else begin
-            if(field_combo.CRC_CFG_REG.block_size.load_next) begin
-                field_storage.CRC_CFG_REG.block_size.value <= field_combo.CRC_CFG_REG.block_size.next;
-            end
-        end
-    end
-    assign hwif_out.CRC_CFG_REG.block_size.value = field_storage.CRC_CFG_REG.block_size.value;
-    // Field: tx_regs.CRC_CFG_REG.reserved
-    always_comb begin
-        automatic logic [1:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.CRC_CFG_REG.reserved.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.CRC_CFG_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.CRC_CFG_REG.reserved.value & ~decoded_wr_biten[7:6]) | (decoded_wr_data[7:6] & decoded_wr_biten[7:6]);
-            load_next_c = '1;
-        end
-        field_combo.CRC_CFG_REG.reserved.next = next_c;
-        field_combo.CRC_CFG_REG.reserved.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.CRC_CFG_REG.reserved.value <= 2'h0;
-        end else begin
-            if(field_combo.CRC_CFG_REG.reserved.load_next) begin
-                field_storage.CRC_CFG_REG.reserved.value <= field_combo.CRC_CFG_REG.reserved.next;
-            end
-        end
-    end
-    assign hwif_out.CRC_CFG_REG.reserved.value = field_storage.CRC_CFG_REG.reserved.value;
-    // Field: tx_regs.HIT_RATE_THRESH_REG.thresh_val
-    always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.HIT_RATE_THRESH_REG.thresh_val.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.HIT_RATE_THRESH_REG && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.HIT_RATE_THRESH_REG.thresh_val.value & ~decoded_wr_biten[7:0]) | (decoded_wr_data[7:0] & decoded_wr_biten[7:0]);
-            load_next_c = '1;
-        end
-        field_combo.HIT_RATE_THRESH_REG.thresh_val.next = next_c;
-        field_combo.HIT_RATE_THRESH_REG.thresh_val.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.HIT_RATE_THRESH_REG.thresh_val.value <= 8'h80;
-        end else begin
-            if(field_combo.HIT_RATE_THRESH_REG.thresh_val.load_next) begin
-                field_storage.HIT_RATE_THRESH_REG.thresh_val.value <= field_combo.HIT_RATE_THRESH_REG.thresh_val.next;
-            end
-        end
-    end
-    assign hwif_out.HIT_RATE_THRESH_REG.thresh_val.value = field_storage.HIT_RATE_THRESH_REG.thresh_val.value;
     // Field: tx_regs.SDR_CLK_DIV_LO.val
     always_comb begin
         automatic logic [7:0] next_c;
@@ -1710,7 +1321,10 @@ module tx_regs (
         automatic logic load_next_c;
         next_c = field_storage.I2C_CTRL_REG.poll_en.value;
         load_next_c = '0;
-        if(decoded_reg_strb.I2C_CTRL_REG && decoded_req_is_wr) begin // SW write
+        if(hwif_in.I2C_CTRL_REG.poll_en.hwclr) begin // HW Clear
+            next_c = '0;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_CTRL_REG && decoded_req_is_wr) begin // SW write
             next_c = (field_storage.I2C_CTRL_REG.poll_en.value & ~decoded_wr_biten[1:1]) | (decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
             load_next_c = '1;
         end
@@ -2049,6 +1663,238 @@ module tx_regs (
         end
     end
     assign hwif_out.I2C_TIMEOUT_REG.val.value = field_storage.I2C_TIMEOUT_REG.val.value;
+    // Field: tx_regs.I2C_POLL_PERIOD_REG.period
+    always_comb begin
+        automatic logic [7:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_POLL_PERIOD_REG.period.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.I2C_POLL_PERIOD_REG && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.I2C_POLL_PERIOD_REG.period.value & ~decoded_wr_biten[7:0]) | (decoded_wr_data[7:0] & decoded_wr_biten[7:0]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_POLL_PERIOD_REG.period.next = next_c;
+        field_combo.I2C_POLL_PERIOD_REG.period.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_POLL_PERIOD_REG.period.value <= 8'h14;
+        end else begin
+            if(field_combo.I2C_POLL_PERIOD_REG.period.load_next) begin
+                field_storage.I2C_POLL_PERIOD_REG.period.value <= field_combo.I2C_POLL_PERIOD_REG.period.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_POLL_PERIOD_REG.period.value = field_storage.I2C_POLL_PERIOD_REG.period.value;
+    assign hwif_out.I2C_POLL_PERIOD_REG.period.swmod = decoded_reg_strb.I2C_POLL_PERIOD_REG && decoded_req_is_wr && |(decoded_wr_biten[7:0]);
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.nack_0
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.nack_0.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.nack_0.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.nack_0.value & ~(decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.nack_0.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.nack_0.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.nack_0.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.nack_0.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.nack_0.value <= field_combo.I2C_SENSOR_ERR_REG.nack_0.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.nack_0.value = field_storage.I2C_SENSOR_ERR_REG.nack_0.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.nack_1
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.nack_1.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.nack_1.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.nack_1.value & ~(decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.nack_1.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.nack_1.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.nack_1.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.nack_1.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.nack_1.value <= field_combo.I2C_SENSOR_ERR_REG.nack_1.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.nack_1.value = field_storage.I2C_SENSOR_ERR_REG.nack_1.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.nack_2
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.nack_2.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.nack_2.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.nack_2.value & ~(decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.nack_2.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.nack_2.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.nack_2.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.nack_2.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.nack_2.value <= field_combo.I2C_SENSOR_ERR_REG.nack_2.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.nack_2.value = field_storage.I2C_SENSOR_ERR_REG.nack_2.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.nack_3
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.nack_3.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.nack_3.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.nack_3.value & ~(decoded_wr_data[3:3] & decoded_wr_biten[3:3]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.nack_3.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.nack_3.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.nack_3.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.nack_3.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.nack_3.value <= field_combo.I2C_SENSOR_ERR_REG.nack_3.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.nack_3.value = field_storage.I2C_SENSOR_ERR_REG.nack_3.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.timeout_0
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_0.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.timeout_0.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_0.value & ~(decoded_wr_data[4:4] & decoded_wr_biten[4:4]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.timeout_0.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.timeout_0.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.timeout_0.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.timeout_0.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.timeout_0.value <= field_combo.I2C_SENSOR_ERR_REG.timeout_0.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.timeout_0.value = field_storage.I2C_SENSOR_ERR_REG.timeout_0.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.timeout_1
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_1.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.timeout_1.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_1.value & ~(decoded_wr_data[5:5] & decoded_wr_biten[5:5]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.timeout_1.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.timeout_1.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.timeout_1.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.timeout_1.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.timeout_1.value <= field_combo.I2C_SENSOR_ERR_REG.timeout_1.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.timeout_1.value = field_storage.I2C_SENSOR_ERR_REG.timeout_1.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.timeout_2
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_2.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.timeout_2.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_2.value & ~(decoded_wr_data[6:6] & decoded_wr_biten[6:6]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.timeout_2.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.timeout_2.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.timeout_2.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.timeout_2.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.timeout_2.value <= field_combo.I2C_SENSOR_ERR_REG.timeout_2.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.timeout_2.value = field_storage.I2C_SENSOR_ERR_REG.timeout_2.value;
+    // Field: tx_regs.I2C_SENSOR_ERR_REG.timeout_3
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_3.value;
+        load_next_c = '0;
+        if(hwif_in.I2C_SENSOR_ERR_REG.timeout_3.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.I2C_SENSOR_ERR_REG && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.I2C_SENSOR_ERR_REG.timeout_3.value & ~(decoded_wr_data[7:7] & decoded_wr_biten[7:7]);
+            load_next_c = '1;
+        end
+        field_combo.I2C_SENSOR_ERR_REG.timeout_3.next = next_c;
+        field_combo.I2C_SENSOR_ERR_REG.timeout_3.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.I2C_SENSOR_ERR_REG.timeout_3.value <= 1'h0;
+        end else begin
+            if(field_combo.I2C_SENSOR_ERR_REG.timeout_3.load_next) begin
+                field_storage.I2C_SENSOR_ERR_REG.timeout_3.value <= field_combo.I2C_SENSOR_ERR_REG.timeout_3.next;
+            end
+        end
+    end
+    assign hwif_out.I2C_SENSOR_ERR_REG.timeout_3.value = field_storage.I2C_SENSOR_ERR_REG.timeout_3.value;
 
     //--------------------------------------------------------------------------
     // Read double-buffers
@@ -2066,6 +1912,9 @@ module tx_regs (
         struct {
             logic [31:0] data;
         } CNT_SYNC_FRAMES;
+        struct {
+            logic [31:0] data;
+        } CNT_REFRESH_FRAMES;
         struct {
             logic [31:0] data;
         } CNT_BF_FILTERED;
@@ -2090,6 +1939,11 @@ module tx_regs (
     always_ff @(posedge clk) begin
         if(decoded_reg_strb.CNT_SYNC_FRAMES[0] && !decoded_req_is_wr) begin
             rbuf_storage.CNT_SYNC_FRAMES.data[31:0] <= hwif_in.CNT_SYNC_FRAMES.val.next;
+        end
+    end
+    always_ff @(posedge clk) begin
+        if(decoded_reg_strb.CNT_REFRESH_FRAMES[0] && !decoded_req_is_wr) begin
+            rbuf_storage.CNT_REFRESH_FRAMES.data[31:0] <= hwif_in.CNT_REFRESH_FRAMES.val.next;
         end
     end
     always_ff @(posedge clk) begin
@@ -2121,14 +1975,16 @@ module tx_regs (
         if(rd_mux_addr == 6'h0) begin
             readback_data_var[0] = field_storage.CTRL_REG.tx_en.value;
             readback_data_var[1] = field_storage.CTRL_REG.bypass_en.value;
-            readback_data_var[2] = field_storage.CTRL_REG.soft_reset.value;
-            readback_data_var[7:3] = field_storage.CTRL_REG.reserved.value;
+            readback_data_var[2] = field_storage.CTRL_REG.refresh_en.value;
+            readback_data_var[4:3] = field_storage.CTRL_REG.refresh_period.value;
+            readback_data_var[7:5] = 3'h0;
         end
         if(rd_mux_addr == 6'h1) begin
             readback_data_var[1:0] = field_storage.MODE_REG.algo_sel.value;
             readback_data_var[2] = field_storage.MODE_REG.cu_disable.value;
             readback_data_var[3] = field_storage.MODE_REG.aging_disable.value;
-            readback_data_var[7:4] = field_storage.MODE_REG.reserved.value;
+            readback_data_var[4] = field_storage.MODE_REG.bf_en.value;
+            readback_data_var[7:5] = 3'h0;
         end
         if(rd_mux_addr == 6'h2) begin
             readback_data_var[7:0] = field_storage.AGING_PERIOD_LO.val.value;
@@ -2137,156 +1993,166 @@ module tx_regs (
             readback_data_var[7:0] = field_storage.AGING_PERIOD_HI.val.value;
         end
         if(rd_mux_addr == 6'h4) begin
-            readback_data_var[0] = field_storage.BF_CTRL_REG.bf_en.value;
-            readback_data_var[7:3] = field_storage.BF_CTRL_REG.reserved.value;
-        end
-        if(rd_mux_addr == 6'h5) begin
             readback_data_var[7:0] = field_storage.SLRU_CFG_REG.slru_thresh.value;
         end
-        if(rd_mux_addr == 6'h6) begin
-            readback_data_var[7:2] = field_storage.CMD_REG.reserved.value;
+        if(rd_mux_addr == 6'h5) begin
+            readback_data_var[0] = field_storage.CMD_REG.soft_reset.value;
+            readback_data_var[7:3] = 5'h0;
         end
-        if(rd_mux_addr == 6'h7) begin
+        if(rd_mux_addr == 6'h6) begin
             readback_data_var[0] = hwif_in.STATUS_REG.in_fifo_empty.next;
             readback_data_var[1] = hwif_in.STATUS_REG.in_fifo_full.next;
             readback_data_var[2] = hwif_in.STATUS_REG.tx_busy.next;
-            readback_data_var[3] = hwif_in.STATUS_REG.flush_busy.next;
-            readback_data_var[4] = hwif_in.STATUS_REG.reset_busy.next;
+            readback_data_var[7:3] = 5'h0;
+        end
+        if(rd_mux_addr == 6'h7) begin
+            readback_data_var[0] = field_storage.INT_ENABLE_REG.fifo_overflow.value;
+            readback_data_var[1] = field_storage.INT_ENABLE_REG.aging_event.value;
+            readback_data_var[2] = field_storage.INT_ENABLE_REG.spi_addr_err.value;
+            readback_data_var[3] = field_storage.INT_ENABLE_REG.i2c_nack.value;
+            readback_data_var[4] = field_storage.INT_ENABLE_REG.i2c_timeout.value;
+            readback_data_var[5] = field_storage.INT_ENABLE_REG.i2c_bus_err.value;
+            readback_data_var[7:6] = 2'h0;
         end
         if(rd_mux_addr == 6'h8) begin
-            readback_data_var[0] = field_storage.INT_ENABLE_REG.fifo_overflow.value;
-            readback_data_var[1] = field_storage.INT_ENABLE_REG.reserved_1.value;
-            readback_data_var[2] = field_storage.INT_ENABLE_REG.aging_event.value;
-            readback_data_var[3] = field_storage.INT_ENABLE_REG.high_hit_rate.value;
-            readback_data_var[4] = field_storage.INT_ENABLE_REG.spi_addr_err.value;
-            readback_data_var[5] = field_storage.INT_ENABLE_REG.i2c_nack.value;
-            readback_data_var[6] = field_storage.INT_ENABLE_REG.i2c_timeout.value;
-            readback_data_var[7] = field_storage.INT_ENABLE_REG.i2c_bus_err.value;
+            readback_data_var[0] = field_storage.INT_STATUS_REG.fifo_overflow.value;
+            readback_data_var[1] = field_storage.INT_STATUS_REG.aging_event.value;
+            readback_data_var[2] = field_storage.INT_STATUS_REG.spi_addr_err.value;
+            readback_data_var[3] = hwif_in.INT_STATUS_REG.i2c_nack.next;
+            readback_data_var[4] = hwif_in.INT_STATUS_REG.i2c_timeout.next;
+            readback_data_var[5] = field_storage.INT_STATUS_REG.i2c_bus_err.value;
+            readback_data_var[7:6] = 2'h0;
         end
         if(rd_mux_addr == 6'h9) begin
-            readback_data_var[0] = field_storage.INT_STATUS_REG.fifo_overflow.value;
-            readback_data_var[1] = field_storage.INT_STATUS_REG.reserved_1.value;
-            readback_data_var[2] = field_storage.INT_STATUS_REG.aging_event.value;
-            readback_data_var[3] = field_storage.INT_STATUS_REG.high_hit_rate.value;
-            readback_data_var[4] = field_storage.INT_STATUS_REG.spi_addr_err.value;
-            readback_data_var[5] = field_storage.INT_STATUS_REG.i2c_nack.value;
-            readback_data_var[6] = field_storage.INT_STATUS_REG.i2c_timeout.value;
-            readback_data_var[7] = field_storage.INT_STATUS_REG.i2c_bus_err.value;
-        end
-        if(rd_mux_addr == 6'ha) begin
-            readback_data_var[0] = field_storage.CRC_CFG_REG.crc_en.value;
-            readback_data_var[2:1] = field_storage.CRC_CFG_REG.crc_mode.value;
-            readback_data_var[5:3] = field_storage.CRC_CFG_REG.block_size.value;
-            readback_data_var[7:6] = field_storage.CRC_CFG_REG.reserved.value;
-        end
-        if(rd_mux_addr == 6'hb) begin
-            readback_data_var[7:0] = field_storage.HIT_RATE_THRESH_REG.thresh_val.value;
-        end
-        if(rd_mux_addr == 6'hc) begin
             readback_data_var[7:0] = hwif_in.CNT_TOTAL_WORDS.val.next[7:0];
         end
-        if(rd_mux_addr == 6'hd) begin
+        if(rd_mux_addr == 6'ha) begin
             readback_data_var = rbuf_storage.CNT_TOTAL_WORDS.data[15:8];
         end
-        if(rd_mux_addr == 6'he) begin
+        if(rd_mux_addr == 6'hb) begin
             readback_data_var = rbuf_storage.CNT_TOTAL_WORDS.data[23:16];
         end
-        if(rd_mux_addr == 6'hf) begin
+        if(rd_mux_addr == 6'hc) begin
             readback_data_var = rbuf_storage.CNT_TOTAL_WORDS.data[31:24];
         end
-        if(rd_mux_addr == 6'h10) begin
+        if(rd_mux_addr == 6'hd) begin
             readback_data_var[7:0] = hwif_in.CNT_KEY_FRAMES.val.next[7:0];
         end
-        if(rd_mux_addr == 6'h11) begin
+        if(rd_mux_addr == 6'he) begin
             readback_data_var = rbuf_storage.CNT_KEY_FRAMES.data[15:8];
         end
-        if(rd_mux_addr == 6'h12) begin
+        if(rd_mux_addr == 6'hf) begin
             readback_data_var = rbuf_storage.CNT_KEY_FRAMES.data[23:16];
         end
-        if(rd_mux_addr == 6'h13) begin
+        if(rd_mux_addr == 6'h10) begin
             readback_data_var = rbuf_storage.CNT_KEY_FRAMES.data[31:24];
         end
-        if(rd_mux_addr == 6'h14) begin
+        if(rd_mux_addr == 6'h11) begin
             readback_data_var[7:0] = hwif_in.CNT_RAW_FRAMES.val.next[7:0];
         end
-        if(rd_mux_addr == 6'h15) begin
+        if(rd_mux_addr == 6'h12) begin
             readback_data_var = rbuf_storage.CNT_RAW_FRAMES.data[15:8];
         end
-        if(rd_mux_addr == 6'h16) begin
+        if(rd_mux_addr == 6'h13) begin
             readback_data_var = rbuf_storage.CNT_RAW_FRAMES.data[23:16];
         end
-        if(rd_mux_addr == 6'h17) begin
+        if(rd_mux_addr == 6'h14) begin
             readback_data_var = rbuf_storage.CNT_RAW_FRAMES.data[31:24];
         end
-        if(rd_mux_addr == 6'h18) begin
+        if(rd_mux_addr == 6'h15) begin
             readback_data_var[7:0] = hwif_in.CNT_SYNC_FRAMES.val.next[7:0];
         end
-        if(rd_mux_addr == 6'h19) begin
+        if(rd_mux_addr == 6'h16) begin
             readback_data_var = rbuf_storage.CNT_SYNC_FRAMES.data[15:8];
         end
-        if(rd_mux_addr == 6'h1a) begin
+        if(rd_mux_addr == 6'h17) begin
             readback_data_var = rbuf_storage.CNT_SYNC_FRAMES.data[23:16];
         end
-        if(rd_mux_addr == 6'h1b) begin
+        if(rd_mux_addr == 6'h18) begin
             readback_data_var = rbuf_storage.CNT_SYNC_FRAMES.data[31:24];
         end
+        if(rd_mux_addr == 6'h19) begin
+            readback_data_var[7:0] = hwif_in.CNT_REFRESH_FRAMES.val.next[7:0];
+        end
+        if(rd_mux_addr == 6'h1a) begin
+            readback_data_var = rbuf_storage.CNT_REFRESH_FRAMES.data[15:8];
+        end
+        if(rd_mux_addr == 6'h1b) begin
+            readback_data_var = rbuf_storage.CNT_REFRESH_FRAMES.data[23:16];
+        end
         if(rd_mux_addr == 6'h1c) begin
-            readback_data_var[7:0] = hwif_in.CNT_BF_FILTERED.val.next[7:0];
+            readback_data_var = rbuf_storage.CNT_REFRESH_FRAMES.data[31:24];
         end
         if(rd_mux_addr == 6'h1d) begin
-            readback_data_var = rbuf_storage.CNT_BF_FILTERED.data[15:8];
+            readback_data_var[7:0] = hwif_in.CNT_BF_FILTERED.val.next[7:0];
         end
         if(rd_mux_addr == 6'h1e) begin
-            readback_data_var = rbuf_storage.CNT_BF_FILTERED.data[23:16];
+            readback_data_var = rbuf_storage.CNT_BF_FILTERED.data[15:8];
         end
         if(rd_mux_addr == 6'h1f) begin
-            readback_data_var = rbuf_storage.CNT_BF_FILTERED.data[31:24];
+            readback_data_var = rbuf_storage.CNT_BF_FILTERED.data[23:16];
         end
         if(rd_mux_addr == 6'h20) begin
-            readback_data_var[7:0] = field_storage.SDR_CLK_DIV_LO.val.value;
+            readback_data_var = rbuf_storage.CNT_BF_FILTERED.data[31:24];
         end
         if(rd_mux_addr == 6'h21) begin
-            readback_data_var[7:0] = field_storage.SDR_CLK_DIV_HI.val.value;
+            readback_data_var[7:0] = field_storage.SDR_CLK_DIV_LO.val.value;
         end
         if(rd_mux_addr == 6'h22) begin
+            readback_data_var[7:0] = field_storage.SDR_CLK_DIV_HI.val.value;
+        end
+        if(rd_mux_addr == 6'h23) begin
             readback_data_var[0] = field_storage.I2C_CTRL_REG.i2c_en.value;
             readback_data_var[1] = field_storage.I2C_CTRL_REG.poll_en.value;
             readback_data_var[7:2] = field_storage.I2C_CTRL_REG.reserved.value;
         end
-        if(rd_mux_addr == 6'h23) begin
+        if(rd_mux_addr == 6'h24) begin
             readback_data_var[7:0] = field_storage.I2C_CLK_DIV_LO.val.value;
         end
-        if(rd_mux_addr == 6'h24) begin
+        if(rd_mux_addr == 6'h25) begin
             readback_data_var[7:0] = field_storage.I2C_CLK_DIV_HI.val.value;
         end
-        if(rd_mux_addr == 6'h25) begin
+        if(rd_mux_addr == 6'h26) begin
             readback_data_var[3:0] = field_storage.I2C_SENSOR_EN.sensor_en.value;
             readback_data_var[7:4] = field_storage.I2C_SENSOR_EN.reserved.value;
         end
-        if(rd_mux_addr == 6'h26) begin
+        if(rd_mux_addr == 6'h27) begin
             readback_data_var[6:0] = field_storage.I2C_SENSOR_ADDR0.addr.value;
             readback_data_var[7] = field_storage.I2C_SENSOR_ADDR0.reserved.value;
         end
-        if(rd_mux_addr == 6'h27) begin
+        if(rd_mux_addr == 6'h28) begin
             readback_data_var[6:0] = field_storage.I2C_SENSOR_ADDR1.addr.value;
             readback_data_var[7] = field_storage.I2C_SENSOR_ADDR1.reserved.value;
         end
-        if(rd_mux_addr == 6'h28) begin
+        if(rd_mux_addr == 6'h29) begin
             readback_data_var[6:0] = field_storage.I2C_SENSOR_ADDR2.addr.value;
             readback_data_var[7] = field_storage.I2C_SENSOR_ADDR2.reserved.value;
         end
-        if(rd_mux_addr == 6'h29) begin
+        if(rd_mux_addr == 6'h2a) begin
             readback_data_var[6:0] = field_storage.I2C_SENSOR_ADDR3.addr.value;
             readback_data_var[7] = field_storage.I2C_SENSOR_ADDR3.reserved.value;
         end
-        if(rd_mux_addr == 6'h2a) begin
+        if(rd_mux_addr == 6'h2b) begin
             readback_data_var[0] = hwif_in.I2C_STATUS_REG.busy.next;
             readback_data_var[1] = hwif_in.I2C_STATUS_REG.poll_paused.next;
             readback_data_var[2] = hwif_in.I2C_STATUS_REG.bus_recovery.next;
             readback_data_var[7:3] = hwif_in.I2C_STATUS_REG.reserved.next;
         end
-        if(rd_mux_addr == 6'h2b) begin
+        if(rd_mux_addr == 6'h2c) begin
             readback_data_var[7:0] = field_storage.I2C_TIMEOUT_REG.val.value;
+        end
+        if(rd_mux_addr == 6'h2d) begin
+            readback_data_var[7:0] = field_storage.I2C_POLL_PERIOD_REG.period.value;
+        end
+        if(rd_mux_addr == 6'h2e) begin
+            readback_data_var[0] = field_storage.I2C_SENSOR_ERR_REG.nack_0.value;
+            readback_data_var[1] = field_storage.I2C_SENSOR_ERR_REG.nack_1.value;
+            readback_data_var[2] = field_storage.I2C_SENSOR_ERR_REG.nack_2.value;
+            readback_data_var[3] = field_storage.I2C_SENSOR_ERR_REG.nack_3.value;
+            readback_data_var[4] = field_storage.I2C_SENSOR_ERR_REG.timeout_0.value;
+            readback_data_var[5] = field_storage.I2C_SENSOR_ERR_REG.timeout_1.value;
+            readback_data_var[6] = field_storage.I2C_SENSOR_ERR_REG.timeout_2.value;
+            readback_data_var[7] = field_storage.I2C_SENSOR_ERR_REG.timeout_3.value;
         end
         readback_data = readback_data_var;
         readback_done = decoded_req & ~decoded_req_is_wr;

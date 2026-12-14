@@ -11,11 +11,12 @@ module tdl_cms_tb_top;
 
     logic clk = 1'b0;
     logic rst_n = 1'b0;
+    logic clear = 1'b0;
     logic req_valid, req_ready, req_cu_disable;
     hash_t req_h0, req_h1;
     logic rsp_valid, rsp_ready;
     logic [3:0] rsp_est;
-    logic commit, aging_req, aging_done, busy;
+    logic commit, aging_req, aging_done, busy, cms_init_done;
 
     int model_row0 [0:ROW_DEPTH-1];
     int model_row1 [0:ROW_DEPTH-1];
@@ -26,6 +27,7 @@ module tdl_cms_tb_top;
     tdl_cms dut (
         .clk           (clk),
         .rst_n         (rst_n),
+        .clear         (clear),
         .req_valid     (req_valid),
         .req_ready     (req_ready),
         .req_h0        (req_h0),
@@ -37,7 +39,8 @@ module tdl_cms_tb_top;
         .commit        (commit),
         .aging_req     (aging_req),
         .aging_done    (aging_done),
-        .busy          (busy)
+        .busy          (busy),
+        .cms_init_done (cms_init_done)
     );
 
     always #(CLK_PERIOD / 2) clk = ~clk;
@@ -47,10 +50,15 @@ module tdl_cms_tb_top;
         #1ns;
     endtask
 
-    task automatic check_flags(input logic [3:0] expected, input string phase);
+    task automatic check_flags(input logic [3:0] expected, input string phase,
+                               input bit initialized = 1'b1);
         if ({busy, req_ready, rsp_valid, aging_done} !== expected)
             $fatal(1, "%s at %t: busy/req_ready/rsp_valid/aging_done=%b expected=%b",
                    phase, $time, {busy, req_ready, rsp_valid, aging_done}, expected);
+        if (cms_init_done !== initialized)
+            $fatal(1, "%s at %t: cms_init_done=%b expected=%b", phase, $time, cms_init_done, initialized);
+        if (!rsp_valid && rsp_est !== '0)
+            $fatal(1, "%s at %t: estimate without valid response", phase, $time);
     endtask
 
     // The estimate alone cannot distinguish CU from standard updates.
@@ -67,6 +75,23 @@ module tdl_cms_tb_top;
             check_counters(hash_t'(address), hash_t'(address), phase);
     endtask
 
+    task automatic check_initialization();
+        #1ns;
+        for (int addr = 0; addr < ROW_DEPTH; addr++) begin
+            check_flags(4'b1000, "initialization", 0);
+            if ({dut.ram_read, dut.ram_write} !== 2'b01 ||
+                dut.ram_addr[0] !== hash_t'(addr) || dut.ram_addr[1] !== hash_t'(addr) ||
+                {dut.ram_write_data[0], dut.ram_write_data[1]} !== '0)
+                $fatal(1, "Expected zero write to both banks at column %0d", addr);
+            tick();
+            model_row0[addr] = 0;
+            model_row1[addr] = 0;
+            check_counters(hash_t'(addr), hash_t'(addr), "initialized column");
+        end
+        check_flags(4'b0100, "initialization complete");
+        check_table("initialization complete");
+    endtask
+
     task automatic reset_dut();
         @(negedge clk);
         rst_n          = 1'b0;
@@ -78,25 +103,15 @@ module tdl_cms_tb_top;
         commit         = 1'b0;
         aging_req      = 1'b0;
         #1ns;
-        check_flags(4'b0000, "reset");
+        check_flags(4'b0000, "reset", 0);
         tick();
 
-        for (int address = 0; address < ROW_DEPTH; address++) begin
-            model_row0[address] = 0;
-            model_row1[address] = 0;
-        end
         @(negedge clk);
         rst_n = 1'b1;
-        repeat (ROW_DEPTH - 1) begin
-            tick();
-            check_flags(4'b1000, "initialization");
-        end
-        tick();
-        check_flags(4'b0100, "initialization complete");
-        check_table("initialization complete");
+        check_initialization();
     endtask
 
-    task automatic send_request(input hash_t h0, input hash_t h1, input bit standard_update);
+    task automatic begin_request(input hash_t h0, input hash_t h1, input bit standard_update);
         if (req_ready !== 1'b1)
             $fatal(1, "Request h0=%0d h1=%0d started while not ready", h0, h1);
         @(negedge clk);
@@ -110,6 +125,10 @@ module tdl_cms_tb_top;
         req_h1         = ~h1;
         req_cu_disable = !standard_update;
         check_flags(4'b1000, "RAM read");
+    endtask
+
+    task automatic send_request(input hash_t h0, input hash_t h1, input bit standard_update);
+        begin_request(h0, h1, standard_update);
         tick();
         check_flags(4'b1010, "estimate ready");
     endtask
@@ -252,6 +271,93 @@ module tdl_cms_tb_top;
         age();
     endtask
 
+    // Check the cancelled access before the subsequent zero writes can hide it.
+    task automatic pulse_clear(input string phase, input bit request_aging = 0);
+        logic was_initialized;
+        @(negedge clk);
+        was_initialized = cms_init_done;
+        clear     = 1'b1;
+        req_valid = 1'b1;
+        rsp_ready = 1'b1;
+        commit    = 1'b1;
+        aging_req = request_aging;
+        #1ns;
+        if (cms_init_done !== was_initialized)
+            $fatal(1, "%s: synchronous clear changed readiness before the clock edge", phase);
+        if ({req_ready, rsp_valid, rsp_est, dut.ram_read, dut.ram_write} !== '0)
+            $fatal(1, "%s: handshake, estimate or RAM access during clear", phase);
+        tick();
+        check_flags(4'b1000, phase, 0);
+        if ({dut.h0_q, dut.h1_q, dut.cu_disable_q, dut.pending_c0, dut.pending_c1,
+             dut.sweep_addr, dut.ram_read, dut.ram_write} !== '0)
+            $fatal(1, "%s: pending state or RAM access after clear", phase);
+        @(negedge clk);
+        clear     = 1'b0;
+        req_valid = 1'b0;
+        rsp_ready = 1'b0;
+        commit    = 1'b0;
+        aging_req = 1'b0;
+    endtask
+
+    task automatic test_clear();
+        localparam hash_t H0 = 8'he4;
+        localparam hash_t H1 = 8'h64;
+
+        transact('1, '1, 0);
+        pulse_clear("cancel idle request");
+        repeat (ROW_DEPTH - 1) begin
+            tick();
+            check_flags(4'b1000, "partial initialization", 0);
+        end
+        pulse_clear("restart on final initialization write");
+        check_counters('1, '1, "column 255 retained before restart");
+        check_initialization();
+
+        pulse_clear("cancel idle aging request", 1);
+        check_initialization();
+        begin_request(H0, H1, 1);
+        pulse_clear("cancel evaluation");
+        check_initialization();
+        send_request(H0, H1, 0);
+        check_response(H0, H1, 1);
+        pulse_clear("cancel response handshake");
+        check_initialization();
+
+        send_request(H0, H1, 1);
+        accept_response();
+        pulse_clear("cancel commit and aging", 1);
+        check_table("cancelled commit");
+        check_initialization();
+
+        // After 80 cycles only columns 0..39 have been divided. Cancel the read of 40.
+        for (int addr = 0; addr < ROW_DEPTH; addr++)
+            transact(hash_t'(addr), hash_t'(addr), 0);
+        start_aging(0);
+        repeat (80) begin
+            tick();
+            check_flags(4'b1000, "partial aging");
+        end
+        for (int addr = 0; addr < 40; addr++) begin
+            model_row0[addr] /= 2;
+            model_row1[addr] /= 2;
+        end
+        pulse_clear("cancel aging read");
+        check_table("after 40 aged columns");
+        check_initialization();
+
+        // A+512 would change both last counters from 3 to 1 and assert aging_done.
+        repeat (3) transact('1, '1, 0);
+        start_aging(0);
+        repeat (AGING_CYCLES - 1) begin
+            tick();
+            check_flags(4'b1000, "aging before final write");
+        end
+        pulse_clear("cancel last aging write");
+        check_counters('1, '1, "cancelled final write");
+        check_initialization();
+        transact('1, '1, 0);
+    endtask
+
     task automatic test_reset_in_flight();
         send_request(8'h21, 8'h42, 1'b0);
         tick();
@@ -295,6 +401,7 @@ module tdl_cms_tb_top;
         reset_dut();
         test_aging();
         test_reset_in_flight();
+        test_clear();
         test_random_operations();
         test_passed = 1'b1;
         $display("All CMS tests passed (%0d committed transactions, %0d aging sweeps).",

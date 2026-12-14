@@ -13,7 +13,7 @@ class tx_slru_policy extends tx_dedup_policy;
         super.new(name);
     endfunction
 
-    protected virtual function int select_key(input bit [31:0] word, input int hit_key, input tx_config cfg);
+    protected virtual function int select_key(input word_t word, input int hit_key);
         int probationary_limit = int'(cfg.slru_thresh);
         int key;
 

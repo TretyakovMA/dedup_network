@@ -27,38 +27,27 @@ class sdr_monitor extends uvm_monitor;
             @(posedge vif.sdr_clk);
             data[bit_index] = vif.sdr_data;
         end
-    endtask
-
-    task collect_word(output logic [31:0] data);
-        for (int byte_index = 3; byte_index >= 0; byte_index--) begin
-            collect_byte(data[8 * byte_index +: 8]);
-        end
+        if ($isunknown(data))
+            `uvm_error(get_name(), $sformatf("Unknown bit in SDR byte %b", data))
     endtask
 
     task monitor_transaction();
-        logic [7:0] header;
+        logic [7:0] data_byte;
+        int         frame_bytes;
 
-        collect_byte(header);
+        collect_byte(data_byte);
+        frame_bytes = sdr_transaction::frame_size_bytes(data_byte[7:6]);
+        if ($isunknown(data_byte[7:6]) || frame_bytes == 0)
+            `uvm_fatal(get_name(), $sformatf("Invalid SDR prefix %b", data_byte[7:6]))
+
         transaction = sdr_transaction::type_id::create("transaction");
+        transaction.data.push_back(data_byte);
+        repeat (frame_bytes - 1) begin
+            collect_byte(data_byte);
+            transaction.data.push_back(data_byte);
+        end
 
-        case (header)
-            8'hA1: begin
-                transaction.frame_type = FRAME_RAW;
-                collect_word(transaction.data);
-            end 
-            8'hB2: begin
-                transaction.frame_type = FRAME_KEY;
-                collect_byte(transaction.key);
-            end 
-            8'hC3: begin
-                transaction.frame_type = FRAME_SYNC;
-                collect_byte(transaction.key);
-                collect_word(transaction.data);
-            end
-            default: begin
-                `uvm_fatal(get_name(), $sformatf("Invalid SDR header: %0h", header))
-            end
-        endcase
+        transaction.data_to_fields();
 
         `uvm_info(get_type_name(), {"SDR Transaction: ", transaction.convert2string()}, UVM_LOW)
         ap.write(transaction);
@@ -70,7 +59,7 @@ class sdr_monitor extends uvm_monitor;
     endtask
 
     task handle_reset();
-        @(posedge vif.rst_n);
+        @(negedge vif.rst_n);
     endtask
 
     task run_phase(uvm_phase phase);

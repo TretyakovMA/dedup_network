@@ -1,491 +1,431 @@
-`timescale 1ns/1ns
-`define GREEN_STR(str) ($sformatf("\033[32m%s\033[0m", str))
-`define RED_STR(str) ($sformatf("\033[31;1m%s\033[0m", str))
+module tdl_tx_controller_test #(
+    parameter int DICT_SIZE = 5
+) (output bit done);
+    timeunit 1ns;
+    timeprecision 1ps;
+
+    import tdl_tx_pkg::*;
+    localparam int IW = $clog2(DICT_SIZE);
+    typedef logic [IW-1:0] index_t;
+    typedef logic [12:0] sample_t;
+    localparam int IDLE = 0, LOOKUP_REQ = 1, LOOKUP_WAIT = 2,
+                   POLICY_REQ = 3, POLICY_WAIT = 4, OUTPUT_DESC = 5;
+
+    bit clk;
+    always #5ns clk = ~clk;
+    logic rst_n, clear, cancel_tx, take_en, bypass_en, backend_ready;
+    logic [31:0] policy_cfg, policy_req_cfg;
+    logic refresh_en, refresh_en_q, refresh_due, counter_due;
+    logic [1:0] refresh_period, refresh_period_q;
+    logic busy, fifo_empty, fifo_rd_en;
+    logic [2:0] state_code;
+    sample_t fifo_rdata, lookup_word, policy_word, desc_data, dict_wr_data;
+    logic lookup_req_valid, lookup_req_ready, lookup_rsp_valid, lookup_rsp_ready, lookup_hit;
+    logic policy_req_valid, policy_req_ready, policy_rsp_valid, policy_rsp_ready;
+    logic policy_hit, policy_admit, policy_bf_filtered, policy_commit;
+    index_t lookup_key, policy_hit_key, policy_key, commit_key, dict_wr_key;
+    logic desc_valid, desc_ready, dict_wr_en, word_committed, bf_filtered_event;
+    frame_t desc_type;
+    logic [7:0] desc_key;
+
+    tdl_tx_controller #(.DICT_SIZE(DICT_SIZE)) dut (.*);
+    tdl_tx_refresh #(.DICT_SIZE(DICT_SIZE)) refresh (
+        .clk, .rst_n, .clear,
+        .refresh_en(refresh_en_q), .refresh_period(refresh_period_q),
+        .hit(policy_hit), .hit_key(policy_hit_key), .refresh_due(counter_due),
+        .commit(word_committed), .commit_type(desc_type), .commit_key
+    );
+
+    // Меняем решение отдельно от счётчика, чтобы проверить момент его фиксации.
+    bit invert_due;
+    assign refresh_due = counter_due ^ invert_due;
+
+    int unsigned counts[DICT_SIZE];
+    int unsigned frames[1 << $bits(frame_t)];
+    int unsigned cycles, taken, discarded, writes, policy_updates, filtered;
+
+    function automatic int period(input logic [1:0] code);
+        case (code)
+            0: return 16;
+            1: return 8;
+            2: return 32;
+            3: return 64;
+        endcase
+    endfunction
+
+    task automatic check(input logic ok, input string msg);
+        if (ok !== 1'b1)
+            $fatal(1, "N=%0d cycle=%0d state=%0d: %s", DICT_SIZE, cycles, state_code, msg);
+    endtask
+
+    // Стимулы меняются между фронтами. Проверяем обмен до фронта, регистры после NBA.
+    task automatic tick(input int stage, input bit pop = 0, input bit push = 0,
+                        input bit update_policy = 0, input bit write_dict = 0,
+                        input bit bf = 0, input bit invalid = 0);
+        bit active;
+        #1ns;
+        active = rst_n && !cancel_tx && !clear;
+        check(state_code == stage && busy == (stage != IDLE), "state or busy");
+        check(fifo_rd_en == pop, "FIFO pop");
+        check(lookup_req_valid == (active && stage == LOOKUP_REQ), "lookup request");
+        check(lookup_rsp_ready == (active && stage == LOOKUP_WAIT), "lookup response");
+        check(policy_req_valid == (active && stage == POLICY_REQ), "policy request");
+        check(policy_rsp_ready == (active && stage == POLICY_WAIT), "policy response");
+        check(desc_valid == (active && stage == OUTPUT_DESC && !invalid), "descriptor valid");
+        check(word_committed == push && push == (desc_valid && desc_ready), "commit");
+        check(policy_commit == update_policy && bf_filtered_event == bf, "policy/BF event");
+        check(dict_wr_en == write_dict, "dictionary write");
+        if (write_dict)
+            check(dict_wr_key == commit_key && dict_wr_data == desc_data, "dictionary payload");
+        if (stage < POLICY_REQ)
+            check(!policy_hit, "stale hit before lookup");
+        taken += fifo_rd_en;
+        writes += dict_wr_en;
+        policy_updates += policy_commit;
+        filtered += bf_filtered_event;
+        if (word_committed) frames[desc_type]++;
+        @(posedge clk);
+        #1ns;
+        cycles++;
+    endtask
+
+    task automatic check_cleared();
+        check(!busy && state_code == IDLE && !policy_hit && !desc_valid, "reset state");
+        check({lookup_word, policy_word, policy_req_cfg, policy_hit_key, refresh_en_q,
+               refresh_period_q, desc_key, commit_key, desc_data, dict_wr_data} == '0 &&
+              desc_type == FRAME_RAW, "reset payload");
+        foreach (counts[k]) counts[k] = 0;
+    endtask
+
+    task automatic idle_inputs();
+        clear = 0;
+        cancel_tx = 0;
+        take_en = 0;
+        bypass_en = 0;
+        policy_cfg = 0;
+        backend_ready = 0;
+        refresh_en = 0;
+        refresh_period = 0;
+        invert_due = 0;
+        fifo_empty = 1;
+        fifo_rdata = 0;
+        lookup_req_ready = 0;
+        lookup_rsp_valid = 0;
+        lookup_hit = 0;
+        lookup_key = 0;
+        policy_req_ready = 0;
+        policy_rsp_valid = 0;
+        policy_admit = 0;
+        policy_key = 0;
+        policy_bf_filtered = 0;
+        desc_ready = 0;
+    endtask
+
+    task automatic check_snapshot(input sample_t data, input logic [31:0] cfg,
+                                  input bit enabled, input logic [1:0] code);
+        check(lookup_word == data && policy_word == data, "lookup or policy sample");
+        check(policy_req_cfg == cfg, "policy snapshot");
+        check(refresh_en_q == enabled && refresh_period_q == code, "refresh snapshot");
+    endtask
+
+    task automatic run_word(input sample_t data, input bit bypass, input bit hit,
+                            input index_t found, input bit admit, input index_t victim,
+                            input bit bf, input bit enabled, input logic [1:0] code,
+                            input int stalls = 0);
+        frame_t expected;
+        index_t key;
+        logic [31:0] cfg;
+        bit due;
+        cfg = $urandom;
+        due = !bypass && hit && enabled && (counts[found] + 1 >= period(code));
+        expected = FRAME_RAW;
+        key = '0;
+        if (!bypass && hit) begin
+            expected = due ? FRAME_REFRESH_SYNC : FRAME_KEY;
+            key = found;
+        end else if (!bypass && admit) begin
+            expected = FRAME_SYNC;
+            key = victim;
+        end
+
+        fifo_empty = 0;
+        fifo_rdata = data;
+        take_en = 1;
+        bypass_en = bypass;
+        backend_ready = !bypass;
+        policy_cfg = cfg;
+        refresh_en = enabled;
+        refresh_period = code;
+        tick(IDLE, 1);
+        // Следующее слово уже доступно. Снятие take_en не мешает завершению захваченного.
+        fifo_rdata = ~data;
+        take_en = $urandom_range(1);
+        bypass_en = !bypass;
+        backend_ready = 1;
+        policy_cfg = ~cfg;
+        refresh_en = !enabled;
+        refresh_period = ~code;
+        check_snapshot(data, cfg, enabled, code);
+        check(!policy_hit, "hit leaked across word_take");
+
+        if (!bypass) begin
+            repeat ($urandom_range(3)) begin
+                tick(LOOKUP_REQ);
+                check_snapshot(data, cfg, enabled, code);
+            end
+            lookup_req_ready = 1;
+            tick(LOOKUP_REQ);
+            lookup_req_ready = 0;
+            repeat ($urandom_range(3)) tick(LOOKUP_WAIT);
+            lookup_rsp_valid = 1;
+            lookup_hit = hit;
+            lookup_key = found;
+            tick(LOOKUP_WAIT);
+            lookup_rsp_valid = 0;
+            lookup_hit = !hit;
+            lookup_key = ~found;
+            invert_due = 1;
+            repeat ($urandom_range(3)) begin
+                tick(POLICY_REQ);
+                check_snapshot(data, cfg, enabled, code);
+            end
+            check(policy_hit == hit && (!hit || policy_hit_key == found), "policy hit/key");
+            policy_req_ready = 1;
+            tick(POLICY_REQ);
+            policy_req_ready = 0;
+            repeat ($urandom_range(3)) tick(POLICY_WAIT);
+            check(counter_due == due, "counter threshold");
+            invert_due = 0;
+            policy_rsp_valid = 1;
+            policy_admit = admit;
+            policy_key = victim;
+            policy_bf_filtered = bf;
+            tick(POLICY_WAIT);
+            policy_rsp_valid = 0;
+            policy_admit = !admit;
+            policy_key = ~victim;
+            policy_bf_filtered = !bf;
+            invert_due = 1;
+        end
+
+        for (int i = 0; i <= stalls; i++) begin
+            bit accept;
+            accept = (i == stalls);
+            desc_ready = accept;
+            check_snapshot(data, cfg, enabled, code);
+            check(policy_hit == (!bypass && hit), "hit not held until commit");
+            check(desc_type == expected && desc_key == 8'(key) && commit_key == key &&
+                  desc_data == data, $sformatf("descriptor expected %s key=%0d got %s key=%0d",
+                                               expected.name(), key, desc_type.name(), desc_key));
+            if (hit && !bypass)
+                check(counter_due == due, "counter changed before commit");
+            tick(OUTPUT_DESC, 0, accept, accept && !bypass,
+                 accept && expected == FRAME_SYNC, accept && !bypass && bf);
+        end
+        case (expected)
+            FRAME_SYNC, FRAME_REFRESH_SYNC: counts[key] = 0;
+            FRAME_KEY: if (enabled) counts[key]++;
+            default: ;
+        endcase
+        check(!busy && !word_committed && !desc_valid, "repeated commit");
+        idle_inputs();
+    endtask
+
+    // На каждом этапе следующая передача была бы принята без отмены или clear.
+    task automatic prepare_stage(input int stage, input bit hit, input index_t found,
+                                 input bit admit, input index_t victim);
+        take_en = 1;
+        fifo_empty = 0;
+        fifo_rdata = 13'h10c8;
+        policy_cfg = 32'h1234_8010;
+        backend_ready = 1;
+        refresh_en = 1;
+        refresh_period = 1;
+        lookup_hit = hit;
+        lookup_key = found;
+        policy_key = victim;
+        policy_admit = admit;
+        policy_bf_filtered = !hit && !admit;
+        if (stage > IDLE) tick(IDLE, 1);
+        lookup_req_ready = 1;
+        if (stage > LOOKUP_REQ) tick(LOOKUP_REQ);
+        lookup_rsp_valid = 1;
+        if (stage > LOOKUP_WAIT) tick(LOOKUP_WAIT);
+        policy_req_ready = 1;
+        if (stage > POLICY_REQ) tick(POLICY_REQ);
+        policy_rsp_valid = 1;
+        if (stage > POLICY_WAIT) tick(POLICY_WAIT);
+        desc_ready = 1;
+    endtask
+
+    task automatic interrupt_word(input int stage, input bit force_cancel,
+                                  input bit hit = 0, input bit admit = 1);
+        prepare_stage(stage, hit, 0, admit, 1);
+        if (stage != IDLE) discarded++;
+        if (force_cancel) begin
+            cancel_tx = 1;
+            repeat (3) tick(stage);
+        end
+        clear = 1;
+        tick(stage);
+        check_cleared();
+        idle_inputs();
+        fifo_empty = 0;
+        backend_ready = 1;
+        repeat (2) tick(IDLE); // WAIT_INIT, take_en=0
+        idle_inputs();
+    endtask
+
+    task automatic drain_word();
+        prepare_stage(LOOKUP_REQ, 0, 0, 1, 1);
+        take_en = 0;
+        tick(LOOKUP_REQ);
+        tick(LOOKUP_WAIT);
+        tick(POLICY_REQ);
+        tick(POLICY_WAIT);
+        check(desc_type == FRAME_SYNC && commit_key == 1 && desc_data == 13'h10c8,
+              "DRAIN lost captured word");
+        tick(OUTPUT_DESC, 0, 1, 1, 1);
+        counts[1] = 0;
+        repeat (2) tick(IDLE); // FIFO остаётся непустым после commit
+        idle_inputs();
+    endtask
+
+`ifdef SYNTHESIS
+    // При включённой диагностике эти нарушения контракта вызывают $error в RTL.
+    task automatic invalid_index(input bit hit, input index_t bad);
+        if (hit) begin
+            prepare_stage(LOOKUP_WAIT, 1, bad, 0, 0);
+            tick(LOOKUP_WAIT);
+        end else begin
+            prepare_stage(OUTPUT_DESC, 0, 0, 1, bad);
+        end
+        discarded++;
+        check(desc_type != FRAME_RAW && !policy_hit, "invalid index fallback");
+        repeat (4) tick(OUTPUT_DESC, 0, 0, 0, 0, 0, 1);
+        clear = 1;
+        tick(OUTPUT_DESC);
+        check_cleared();
+        idle_inputs();
+    endtask
+`endif
+
+    initial begin
+        index_t last;
+        last = index_t'(DICT_SIZE-1);
+        idle_inputs();
+        rst_n = 0;
+        tick(IDLE);
+        check_cleared();
+        rst_n = 1;
+        take_en = 1;
+        backend_ready = 1;
+        tick(IDLE); // empty
+        fifo_empty = 0;
+        backend_ready = 0;
+        tick(IDLE);
+        backend_ready = 1;
+        take_en = 0;
+        tick(IDLE);
+
+        run_word(13'h1fff, 1, 0, 0, 0, 0, 0, 1, 0, 4); // Bypass
+        run_word(13'h0000, 0, 0, 0, 0, 0, 1, 1, 0, 3); // BF
+        run_word(13'h0123, 0, 0, 0, 0, 0, 0, 1, 0, 2); // admission reject
+        check(taken == 3 && frames[FRAME_RAW] == 3 && policy_updates == 2 &&
+              writes == 0 && filtered == 1, "RAW accounting");
+
+        for (int code = 0; code < 4; code++) begin
+            run_word(13'h10c8, 0, 0, 0, 1, last, 0, 1, code, 3);
+            repeat (period(code) - 1)
+                run_word(13'h10c8, 0, 1, last, 0, 0, 0, 1, code);
+            // Отключение сохраняет счётчик. Ответ политики не заменяет ключ попадания.
+            run_word(13'h10c8, 0, 1, last, 1, 0, 0, 0, code, 1);
+            run_word(13'h10c8, 0, 1, last, 1, 0, 0, 1, code, 9);
+            check(frames[FRAME_REFRESH_SYNC] == code+1 && writes == code+1,
+                  "period boundary or extra dictionary write");
+        end
+        run_word(13'h10c8, 1, 0, 0, 0, 0, 0, 1, 1, 2);
+        repeat (10) run_word(13'h10c8, 0, 1, last, 1, 0, 0, 1, 3);
+        run_word(13'h10c8, 0, 1, last, 0, 0, 0, 1, 1, 3); // 64 -> 8
+        check(frames[FRAME_REFRESH_SYNC] == 5, "lowered period");
+
+        drain_word();
+        for (int stage = IDLE; stage <= OUTPUT_DESC; stage++) begin
+            interrupt_word(stage, 0);
+            interrupt_word(stage, 1);
+        end
+        interrupt_word(OUTPUT_DESC, 1, 0, 0); // отмена BF RAW
+        run_word(13'h10c8, 0, 0, last, 1, 0, 0, 1, 1);
+        repeat (7) run_word(13'h10c8, 0, 1, 0, 0, last, 0, 1, 1);
+        prepare_stage(OUTPUT_DESC, 1, 0, 0, last);
+        check(desc_type == FRAME_REFRESH_SYNC, "expected refresh before FORCE");
+        cancel_tx = 1;
+        repeat (3) begin
+            tick(OUTPUT_DESC);
+            check(counter_due, "cancelled refresh modified counter");
+        end
+        discarded++;
+        clear = 1;
+        tick(OUTPUT_DESC);
+        check_cleared();
+        idle_inputs();
+
+        prepare_stage(OUTPUT_DESC, 0, 0, 1, last);
+        discarded++;
+        rst_n = 0;
+        #1ns;
+        check_cleared(); // асинхронно, до следующего фронта
+        tick(IDLE);
+        idle_inputs();
+        rst_n = 1;
+
+`ifdef SYNTHESIS
+        for (int bad = DICT_SIZE; bad < (1 << IW); bad++) begin
+            invalid_index(1, index_t'(bad));
+            invalid_index(0, index_t'(bad));
+        end
+`endif
+
+        repeat (400) begin
+            bit bypass, hit, admit, bf;
+            bypass = ($urandom_range(7) == 0);
+            hit = !bypass && $urandom_range(1);
+            admit = $urandom_range(1);
+            bf = !bypass && !hit && !admit && $urandom_range(1);
+            run_word($urandom, bypass, hit, $urandom_range(DICT_SIZE-1), admit,
+                     $urandom_range(DICT_SIZE-1), bf, $urandom_range(1),
+                     $urandom_range(3), $urandom_range(6));
+        end
+        tick(IDLE);
+        check(taken == frames.sum() + discarded && writes == frames[FRAME_SYNC],
+              "unaccounted pop/commit or dictionary write");
+        $display("PASS DICT_SIZE=%0d cycles=%0d RAW=%0d KEY=%0d SYNC=%0d REFRESH_SYNC=%0d discarded=%0d",
+                 DICT_SIZE, cycles, frames[FRAME_RAW], frames[FRAME_KEY],
+                 frames[FRAME_SYNC], frames[FRAME_REFRESH_SYNC], discarded);
+        done = 1;
+    end
+endmodule
 
 module tdl_tx_controller_tb_top;
+    timeunit 1ns;
+    timeprecision 1ps;
 
-    localparam int CLK_PERIOD = 20;
-    localparam int DICT_SIZE  = 3;
-    localparam int KEY_WIDTH  = $clog2(DICT_SIZE);
-
-    localparam logic [1:0] FRAME_RAW  = 2'b00;
-    localparam logic [1:0] FRAME_KEY  = 2'b01;
-    localparam logic [1:0] FRAME_SYNC = 2'b10;
-
-    logic clk;
-    logic rst_n;
-
-    logic tx_en;
-    logic bypass_en;
-    logic [31:0] policy_cfg;
-    logic backend_ready;
-    logic busy;
-    logic [2:0] state_code;
-
-    logic fifo_empty;
-    logic [31:0] fifo_rdata;
-    logic fifo_rd_en;
-
-    logic lookup_req_valid;
-    logic [31:0] lookup_word;
-    logic lookup_req_ready;
-    logic lookup_rsp_valid;
-    logic lookup_hit;
-    logic [KEY_WIDTH-1:0] lookup_key;
-    logic lookup_rsp_ready;
-
-    logic policy_req_valid;
-    logic [31:0] policy_word;
-    logic policy_hit;
-    logic [KEY_WIDTH-1:0] policy_hit_key;
-    logic [31:0] policy_req_cfg;
-    logic policy_req_ready;
-    logic policy_rsp_valid;
-    logic policy_admit;
-    logic [KEY_WIDTH-1:0] policy_key;
-    logic policy_bf_filtered;
-    logic policy_rsp_ready;
-    logic policy_commit;
-
-    logic desc_valid;
-    logic [1:0] desc_type;
-    logic [7:0] desc_key;
-    logic [31:0] desc_data;
-    logic desc_ready;
-
-    logic dict_wr_en;
-    logic [KEY_WIDTH-1:0] dict_wr_key;
-    logic [31:0] dict_wr_data;
-    logic word_committed;
-    logic bf_filtered_event;
-
-    int error_count = 0;
-    int pop_count = 0;
-    int commit_count = 0;
-    int dict_write_count = 0;
-    int policy_commit_count = 0;
-    int bf_filtered_count = 0;
-    logic active_bypass_q;
-    logic expected_bf_filtered_q;
-    logic desc_stalled_q;
-    logic [1:0] held_desc_type_q;
-    logic [7:0] held_desc_key_q;
-    logic [31:0] held_desc_data_q;
-
-    tdl_tx_controller #(
-        .DATA_WIDTH(32),
-        .DICT_SIZE (DICT_SIZE)
-    ) dut (
-        .clk                 (clk),
-        .rst_n               (rst_n),
-        .tx_en                (tx_en),
-        .bypass_en            (bypass_en),
-        .policy_cfg           (policy_cfg),
-        .backend_ready        (backend_ready),
-        .busy                 (busy),
-        .state_code           (state_code),
-        .fifo_empty           (fifo_empty),
-        .fifo_rdata           (fifo_rdata),
-        .fifo_rd_en           (fifo_rd_en),
-        .lookup_req_valid     (lookup_req_valid),
-        .lookup_word          (lookup_word),
-        .lookup_req_ready     (lookup_req_ready),
-        .lookup_rsp_valid     (lookup_rsp_valid),
-        .lookup_hit           (lookup_hit),
-        .lookup_key           (lookup_key),
-        .lookup_rsp_ready     (lookup_rsp_ready),
-        .policy_req_valid     (policy_req_valid),
-        .policy_word          (policy_word),
-        .policy_hit           (policy_hit),
-        .policy_hit_key       (policy_hit_key),
-        .policy_req_cfg       (policy_req_cfg),
-        .policy_req_ready     (policy_req_ready),
-        .policy_rsp_valid     (policy_rsp_valid),
-        .policy_admit         (policy_admit),
-        .policy_key           (policy_key),
-        .policy_bf_filtered   (policy_bf_filtered),
-        .policy_rsp_ready     (policy_rsp_ready),
-        .policy_commit        (policy_commit),
-        .desc_valid           (desc_valid),
-        .desc_type            (desc_type),
-        .desc_key             (desc_key),
-        .desc_data            (desc_data),
-        .desc_ready           (desc_ready),
-        .dict_wr_en           (dict_wr_en),
-        .dict_wr_key          (dict_wr_key),
-        .dict_wr_data         (dict_wr_data),
-        .word_committed       (word_committed),
-        .bf_filtered_event    (bf_filtered_event)
-    );
+    wire [3:0] done;
+    bit test_passed;
+    tdl_tx_controller_test #(.DICT_SIZE(2))   test_min   (.done(done[0]));
+    tdl_tx_controller_test #(.DICT_SIZE(5))   test_small (.done(done[1]));
+    tdl_tx_controller_test #(.DICT_SIZE(255)) test_odd   (.done(done[2]));
+    tdl_tx_controller_test #(.DICT_SIZE(256)) test_max   (.done(done[3]));
 
     initial begin
-        clk = 1'b0;
-        forever #(CLK_PERIOD / 2) clk = ~clk;
-    end
-
-    task automatic check_condition(input logic condition, input string message);
-        if (condition !== 1'b1) begin
-            $error("Time %0t: %s", $time, message);
-            error_count = error_count + 1;
-        end
-    endtask
-
-    always @(posedge clk) begin
-        if (!rst_n) begin
-            pop_count                 = 0;
-            commit_count              = 0;
-            dict_write_count          = 0;
-            policy_commit_count       = 0;
-            bf_filtered_count         = 0;
-            active_bypass_q           = 1'b0;
-            expected_bf_filtered_q    = 1'b0;
-            desc_stalled_q            = 1'b0;
-        end
-        else begin
-            if (desc_stalled_q) begin
-                check_condition(desc_valid, "stalled descriptor valid was withdrawn");
-                check_condition(desc_type === held_desc_type_q,
-                                "descriptor type changed while stalled");
-                check_condition(desc_key === held_desc_key_q,
-                                "descriptor key changed while stalled");
-                check_condition(desc_data === held_desc_data_q,
-                                "descriptor data changed while stalled");
-            end
-
-            desc_stalled_q = desc_valid && !desc_ready;
-            if (desc_stalled_q) begin
-                held_desc_type_q = desc_type;
-                held_desc_key_q  = desc_key;
-                held_desc_data_q = desc_data;
-            end
-
-            if (fifo_rd_en) begin
-                pop_count = pop_count + 1;
-                active_bypass_q = bypass_en;
-                expected_bf_filtered_q = 1'b0;
-            end
-            if (lookup_rsp_valid && lookup_rsp_ready)
-                expected_bf_filtered_q = 1'b0;
-            if (policy_rsp_valid && policy_rsp_ready)
-                expected_bf_filtered_q = policy_bf_filtered;
-
-            if (word_committed) commit_count = commit_count + 1;
-            if (dict_wr_en) dict_write_count = dict_write_count + 1;
-            if (policy_commit) policy_commit_count = policy_commit_count + 1;
-            if (bf_filtered_event) bf_filtered_count = bf_filtered_count + 1;
-
-            check_condition(!(fifo_rd_en && word_committed),
-                            "word pop and descriptor commit occurred together");
-            check_condition(word_committed === (desc_valid && desc_ready),
-                            "word_committed did not match descriptor handshake");
-            check_condition(dict_wr_en ===
-                            (word_committed && (desc_type == FRAME_SYNC)),
-                            "dictionary write did not match SYNC commit");
-            check_condition(policy_commit ===
-                            (word_committed && !active_bypass_q),
-                            "policy commit did not match a non-bypass commit");
-            check_condition(bf_filtered_event ===
-                            (word_committed && !active_bypass_q &&
-                             expected_bf_filtered_q),
-                            "BF-filtered event did not match committed policy result");
-            check_condition((pop_count >= commit_count) &&
-                            ((pop_count - commit_count) <= 1),
-                            "pop/commit outstanding-word invariant failed");
-            check_condition(dict_write_count <= commit_count,
-                            "dictionary write count exceeded commit count");
-        end
-    end
-
-    task automatic initialize;
-        rst_n = 1'b0;
-        tx_en = 1'b0;
-        bypass_en = 1'b0;
-        policy_cfg = '0;
-        backend_ready = 1'b0;
-        fifo_empty = 1'b1;
-        fifo_rdata = '0;
-        lookup_req_ready = 1'b0;
-        lookup_rsp_valid = 1'b0;
-        lookup_hit = 1'b0;
-        lookup_key = '0;
-        policy_req_ready = 1'b0;
-        policy_rsp_valid = 1'b0;
-        policy_admit = 1'b0;
-        policy_key = '0;
-        policy_bf_filtered = 1'b0;
-        desc_ready = 1'b0;
-
-        repeat (2) @(negedge clk);
-        rst_n = 1'b1;
-        @(negedge clk);
-    endtask
-
-    task automatic accept_word(
-        input logic [31:0] payload,
-        input logic        bypass,
-        input logic [31:0] cfg,
-        input logic        backend_available
-    );
-        @(negedge clk);
-        fifo_empty    = 1'b0;
-        fifo_rdata    = payload;
-        tx_en         = 1'b1;
-        bypass_en     = bypass;
-        policy_cfg    = cfg;
-        backend_ready = backend_available;
-        #1;
-        check_condition(fifo_rd_en, "eligible FIFO word was not popped");
-        @(posedge clk);
-        #1;
-        check_condition(busy, "controller did not retain the accepted word");
-        check_condition(!fifo_rd_en, "FIFO pop remained asserted after acceptance");
-
-        // Model FWFT advancement and change live inputs after the captured word.
-        fifo_empty    = 1'b1;
-        fifo_rdata    = ~payload;
-        policy_cfg    = cfg ^ 32'hFFFF_00FF;
-        tx_en         = 1'b0;
-        bypass_en     = !bypass;
-        backend_ready = 1'b0;
-    endtask
-
-    task automatic stall_and_check_descriptor(
-        input logic [1:0] expected_type,
-        input logic [7:0] expected_key,
-        input logic [31:0] expected_data
-    );
-        wait (desc_valid === 1'b1);
-        #1;
-        check_condition(desc_type === expected_type, "unexpected descriptor type");
-        check_condition(desc_key === expected_key, "unexpected descriptor key");
-        check_condition(desc_data === expected_data, "unexpected descriptor data");
-        check_condition(state_code == 3'd5, "controller was not in OUTPUT");
-
-        repeat (3) begin
-            @(posedge clk);
-            #1;
-            check_condition(desc_valid, "descriptor valid dropped before ready");
-            check_condition(desc_type === expected_type,
-                            "descriptor type was not held during stall");
-            check_condition(desc_key === expected_key,
-                            "descriptor key was not held during stall");
-            check_condition(desc_data === expected_data,
-                            "descriptor data was not held during stall");
-            check_condition(!word_committed && !dict_wr_en && !policy_commit,
-                            "state update occurred before descriptor acceptance");
-            check_condition(!fifo_rd_en, "controller popped another word while busy");
-        end
-    endtask
-
-    task automatic commit_descriptor(
-        input logic        expect_policy_commit,
-        input logic        expect_dict_write,
-        input logic [7:0]  expect_write_key,
-        input logic [31:0] expect_write_data,
-        input logic        expect_bf_event
-    );
-        @(negedge clk);
-        desc_ready = 1'b1;
-        #1;
-        check_condition(desc_valid, "descriptor was not valid at commit");
-        check_condition(word_committed, "word_committed missing on descriptor handshake");
-        check_condition(policy_commit === expect_policy_commit,
-                        "unexpected policy_commit on descriptor handshake");
-        check_condition(dict_wr_en === expect_dict_write,
-                        "unexpected dictionary write on descriptor handshake");
-        check_condition(bf_filtered_event === expect_bf_event,
-                        "unexpected BF-filtered event on descriptor handshake");
-        if (expect_dict_write) begin
-            check_condition(dict_wr_key === expect_write_key[KEY_WIDTH-1:0],
-                            "dictionary write key did not match SYNC descriptor");
-            check_condition(dict_wr_data === expect_write_data,
-                            "dictionary write data did not match SYNC descriptor");
-        end
-
-        @(posedge clk);
-        #1;
-        desc_ready = 1'b0;
-        check_condition(!desc_valid && !word_committed,
-                        "descriptor handshake was not a single-cycle commit");
-        check_condition(!dict_wr_en && !policy_commit && !bf_filtered_event,
-                        "commit side effects repeated after the handshake");
-        check_condition(!busy, "controller did not return to IDLE after commit");
-    endtask
-
-    task automatic complete_lookup_request(input logic [31:0] expected_word);
-        wait (lookup_req_valid === 1'b1);
-        @(negedge clk);
-        check_condition(state_code == 3'd1, "controller was not in LOOKUP_REQ");
-        check_condition(lookup_word === expected_word, "lookup used the wrong word");
-        lookup_req_ready = 1'b0;
-
-        repeat (2) begin
-            @(posedge clk);
-            #1;
-            check_condition(lookup_req_valid, "lookup request valid dropped while stalled");
-            check_condition(lookup_word === expected_word,
-                            "lookup payload changed while stalled");
-        end
-
-        @(negedge clk);
-        lookup_req_ready = 1'b1;
-        @(posedge clk);
-        #1;
-        lookup_req_ready = 1'b0;
-    endtask
-
-    task automatic send_lookup_response(
-        input logic hit,
-        input logic [KEY_WIDTH-1:0] key
-    );
-        wait (lookup_rsp_ready === 1'b1);
-        repeat (2) @(posedge clk);
-        @(negedge clk);
-        lookup_hit = hit;
-        lookup_key = key;
-        lookup_rsp_valid = 1'b1;
-        @(posedge clk);
-        #1;
-        lookup_rsp_valid = 1'b0;
-    endtask
-
-    task automatic complete_policy_request(
-        input logic [31:0] expected_word,
-        input logic        expected_hit,
-        input logic [KEY_WIDTH-1:0] expected_hit_key,
-        input logic [31:0] expected_cfg
-    );
-        wait (policy_req_valid === 1'b1);
-        @(negedge clk);
-        check_condition(state_code == 3'd3, "controller was not in POLICY_REQ");
-        check_condition(policy_word === expected_word, "policy used the wrong word");
-        check_condition(policy_hit === expected_hit, "policy received the wrong hit flag");
-        check_condition(policy_hit_key === expected_hit_key,
-                        "policy received the wrong hit key");
-        check_condition(policy_req_cfg === expected_cfg,
-                        "policy configuration was not snapshotted at FIFO pop");
-        policy_req_ready = 1'b0;
-
-        repeat (2) begin
-            @(posedge clk);
-            #1;
-            check_condition(policy_req_valid, "policy request valid dropped while stalled");
-            check_condition(policy_word === expected_word,
-                            "policy request word changed while stalled");
-            check_condition(policy_req_cfg === expected_cfg,
-                            "policy request configuration changed while stalled");
-        end
-
-        @(negedge clk);
-        policy_req_ready = 1'b1;
-        @(posedge clk);
-        #1;
-        policy_req_ready = 1'b0;
-    endtask
-
-    task automatic send_policy_response(
-        input logic admit,
-        input logic [KEY_WIDTH-1:0] key,
-        input logic bf_filtered
-    );
-        wait (policy_rsp_ready === 1'b1);
-        repeat (2) @(posedge clk);
-        @(negedge clk);
-        policy_admit = admit;
-        policy_key = key;
-        policy_bf_filtered = bf_filtered;
-        policy_rsp_valid = 1'b1;
-        @(posedge clk);
-        #1;
-        policy_rsp_valid = 1'b0;
-    endtask
-
-    initial begin
-        initialize();
-
-        check_condition(!fifo_rd_en, "empty FIFO caused a pop");
-
-        @(negedge clk);
-        fifo_empty = 1'b0;
-        fifo_rdata = 32'hDEAD_BEEF;
-        tx_en = 1'b0;
-        backend_ready = 1'b1;
-        #1;
-        check_condition(!fifo_rd_en, "TX_EN=0 did not block FIFO pop");
-        repeat (2) begin
-            @(posedge clk);
-            #1;
-            check_condition(!fifo_rd_en, "FIFO popped while TX_EN was disabled");
-        end
-
-        @(negedge clk);
-        tx_en = 1'b1;
-        backend_ready = 1'b0;
-        #1;
-        check_condition(!fifo_rd_en, "busy backend did not block ordinary FIFO pop");
-        repeat (2) begin
-            @(posedge clk);
-            #1;
-            check_condition(!fifo_rd_en, "ordinary FIFO pop ignored backend_ready");
-        end
-
-        accept_word(32'h1234_5678, 1'b1, 32'h0102_0304, 1'b0);
-        check_condition(!lookup_req_valid && !policy_req_valid,
-                        "bypass unexpectedly requested lookup or policy");
-        stall_and_check_descriptor(FRAME_RAW, 8'h00, 32'h1234_5678);
-        commit_descriptor(1'b0, 1'b0, 8'h00, 32'h1234_5678, 1'b0);
-
-        accept_word(32'hA5C3_0F81, 1'b0, 32'h1122_3344, 1'b1);
-        complete_lookup_request(32'hA5C3_0F81);
-        send_lookup_response(1'b1, KEY_WIDTH'(2));
-        complete_policy_request(
-            32'hA5C3_0F81, 1'b1, KEY_WIDTH'(2), 32'h1122_3344
-        );
-        send_policy_response(1'b0, KEY_WIDTH'(0), 1'b0);
-        stall_and_check_descriptor(FRAME_KEY, 8'h02, 32'hA5C3_0F81);
-        commit_descriptor(1'b1, 1'b0, 8'h00, 32'hA5C3_0F81, 1'b0);
-
-        accept_word(32'hCAFE_0123, 1'b0, 32'h5566_7788, 1'b1);
-        complete_lookup_request(32'hCAFE_0123);
-        send_lookup_response(1'b0, KEY_WIDTH'(0));
-        complete_policy_request(
-            32'hCAFE_0123, 1'b0, KEY_WIDTH'(0), 32'h5566_7788
-        );
-        send_policy_response(1'b1, KEY_WIDTH'(1), 1'b0);
-        stall_and_check_descriptor(FRAME_SYNC, 8'h01, 32'hCAFE_0123);
-        commit_descriptor(1'b1, 1'b1, 8'h01, 32'hCAFE_0123, 1'b0);
-
-        accept_word(32'h0BAD_F00D, 1'b0, 32'hAABB_CCDD, 1'b1);
-        complete_lookup_request(32'h0BAD_F00D);
-        send_lookup_response(1'b0, KEY_WIDTH'(0));
-        complete_policy_request(
-            32'h0BAD_F00D, 1'b0, KEY_WIDTH'(0), 32'hAABB_CCDD
-        );
-        send_policy_response(1'b0, KEY_WIDTH'(0), 1'b1);
-        stall_and_check_descriptor(FRAME_RAW, 8'h00, 32'h0BAD_F00D);
-        commit_descriptor(1'b1, 1'b0, 8'h00, 32'h0BAD_F00D, 1'b1);
-
-        check_condition(pop_count == 4, "expected exactly four FIFO pops");
-        check_condition(commit_count == 4, "expected exactly four descriptor commits");
-        check_condition(dict_write_count == 1, "expected exactly one SYNC dictionary write");
-        check_condition(policy_commit_count == 3,
-                        "expected policy commit for each non-bypass word");
-        check_condition(bf_filtered_count == 1,
-                        "expected exactly one BF-filtered event");
-        check_condition(!busy && !fifo_rd_en, "controller was not idle at test end");
-
-        if (error_count == 0) begin
-            $display(`GREEN_STR("All controller descriptor tests passed."));
-            $finish;
-        end
-        else begin
-            $fatal(1, `RED_STR($sformatf("Controller test completed with %0d errors.", error_count)));
-        end
+        wait (&done);
+        test_passed = 1;
+        $display("All TX controller tests passed.");
+        $finish;
     end
 
     initial begin
-        #100000;
-        $fatal(1, "Simulation timeout.");
+        #200us;
+        $fatal(1, "TX controller timeout, done=%b", done);
     end
-
 endmodule

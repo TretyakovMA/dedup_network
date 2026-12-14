@@ -10,7 +10,7 @@
     <dt>Base Offset:</dt><dd class="address">0x1</dd>
     <dt>Size:</dt><dd class="address">0x1</dd>
     
-    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/tx/rdl\tx_regs.rdl#L61" target="_blank">tx_regs.rdl</a></dd>
+    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/tx/rdl\tx_regs.rdl#L71" target="_blank">tx_regs.rdl</a></dd>
     
 </dl>
 <h2>Description</h2>
@@ -30,10 +30,10 @@
         <th></th>
     </tr>
     <tr id="reserved">
-        <td>[7:4]</td>
+        <td>[7:5]</td>
         <td><a href="#reserved.desc">reserved</a></td>
         <td>
-            <span title='Readable and Writable'>rw</span></td>
+            <span title='Read-only'>r</span></td>
         <td>0x0
         </td>
         <td>
@@ -47,6 +47,26 @@
                 title="Switch radix" aria-label="Switch radix"
                 data-name="reserved" onclick="onRadixSwitch(this)">H</button>
             <a class="headerlink" href="#reserved" title="Permalink to this row"></a>
+        </td>
+    </tr>
+    <tr id="bf_en">
+        <td>[4]</td>
+        <td><a href="#bf_en.desc">bf_en</a></td>
+        <td>
+            <span title='Readable and Writable'>rw</span></td>
+        <td>0x1
+        </td>
+        <td>
+            <input id="_FieldValueTesterbf_en" class="field-value-tester"
+                type="text" autocomplete="off"
+                data-name="bf_en" oninput="onDecodedFieldInput(this)"/>
+        </td>
+        <td>BF_EN</td>
+        <td>
+            <button type="button" id="_RadixButtonbf_en" class="radix-button"
+                title="Switch radix" aria-label="Switch radix"
+                data-name="bf_en" onclick="onRadixSwitch(this)">H</button>
+            <a class="headerlink" href="#bf_en" title="Permalink to this row"></a>
         </td>
     </tr>
     <tr id="aging_disable">
@@ -123,7 +143,14 @@
     <a class="headerlink" href="#reserved.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.reserved.desc">
-<p>Зарезервировано</p>
+<p>Зарезервировано, при чтении равно нулю</p>
+</div>
+
+<h3 id="bf_en.desc">bf_en - BF_EN
+    <a class="headerlink" href="#bf_en.desc" title="Permalink to this headline"></a>
+</h3>
+<div id="_Content.bf_en.desc">
+<p>Включение фильтра Блума в TinyLFU. При отключении история сохраняется, ротация приостанавливается.</p>
 </div>
 
 <h3 id="aging_disable.desc">aging_disable - AGING_DISABLE

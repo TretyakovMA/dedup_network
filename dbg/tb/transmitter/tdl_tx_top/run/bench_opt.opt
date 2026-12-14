@@ -5,11 +5,17 @@ $(RTL_PATH)/common/fifo.sv
 $(RTL_PATH)/common/axis_input_fifo.sv 
 $(RTL_PATH)/transmitter/tdl_tx_pkg.sv
 $(RTL_PATH)/transmitter/tdl_tab_hash_pkg.sv
+$(RTL_PATH)/transmitter/tdl_i2c_pkg.sv
+$(RTL_PATH)/transmitter/tdl_i2c_master.sv
+$(RTL_PATH)/transmitter/tdl_lm75a_reader.sv
+$(RTL_PATH)/transmitter/tdl_tx_sensor_poll.sv
+$(RTL_PATH)/transmitter/tdl_tx_sensor_axis.sv
 $(RTL_PATH)/transmitter/spi_tx_regs_wrapper.sv 
 $(RTL_PATH)/transmitter/gf2_xor_hash.sv 
 $(RTL_PATH)/transmitter/tdl_parallel_search.sv
 $(RTL_PATH)/transmitter/tdl_dict_storage.sv
 $(RTL_PATH)/transmitter/tdl_dict_unit.sv
+$(RTL_PATH)/transmitter/tdl_tx_refresh.sv
 $(RTL_PATH)/transmitter/tdl_tx_controller.sv 
 $(RTL_PATH)/transmitter/tdl_tab_hash.sv
 $(RTL_PATH)/transmitter/tdl_bloom_filter.sv
@@ -22,9 +28,11 @@ $(RTL_PATH)/transmitter/tdl_lfu_policy.sv
 $(RTL_PATH)/transmitter/tdl_tx_policy.sv
 $(RTL_PATH)/transmitter/tdl_tx_frame_buffer.sv
 $(RTL_PATH)/transmitter/tdl_sdr_timing.sv
+$(RTL_PATH)/transmitter/tdl_tx_crc.sv
 $(RTL_PATH)/transmitter/tdl_tx_serializer.sv
 $(RTL_PATH)/transmitter/tdl_tx_stats.sv
 $(RTL_PATH)/transmitter/tdl_tx_reg_bridge.sv
+$(RTL_PATH)/transmitter/tdl_tx_reset_ctrl.sv
 $(RTL_PATH)/transmitter/tdl_tx_top.sv 
 
 // uvc
@@ -39,5 +47,6 @@ $(COMMON_PATH)/uvc/reset_uvc/reset_uvc_pkg.sv
 $(COMMON_PATH)/uvc/spi_agent/spi_agent_pkg.sv
 
 // tb
+$(COMMON_PATH)/models/tx_hash_ref_pkg.sv
 $(TB_TOP_PATH)/pkgs/tx_pkg.sv
 $(TB_TOP_PATH)/tdl_tx_top_tb.sv

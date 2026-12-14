@@ -1,0 +1,2 @@
+$(RTL_PATH)/transmitter/tdl_tx_crc.sv
+$(TB_TOP_PATH)/tdl_tx_crc_tb_top.sv

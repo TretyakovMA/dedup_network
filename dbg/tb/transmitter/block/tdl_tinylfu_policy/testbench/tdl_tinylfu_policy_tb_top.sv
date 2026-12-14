@@ -6,13 +6,12 @@ module tdl_tinylfu_policy_test #(
     timeunit 1ns;
     timeprecision 1ps;
 
-    import tdl_tab_hash_pkg::TABLE_SEED;
-    import tdl_tab_hash_pkg::mix32;
+    import tx_hash_ref_pkg::ref_hash;
 
-    localparam int KEY_WIDTH = $clog2(DICT_SIZE);
+    localparam int INDEX_WIDTH = $clog2(DICT_SIZE);
     localparam time CLK_PERIOD = 20ns;
-    typedef logic [31:0] word_t;
-    typedef logic [KEY_WIDTH-1:0] key_t;
+    typedef logic [12:0] word_t;
+    typedef logic [INDEX_WIDTH-1:0] key_t;
     typedef struct packed {
         bit cu_disable;
         bit aging_disable;
@@ -29,6 +28,7 @@ module tdl_tinylfu_policy_test #(
 
     logic clk = 1'b0;
     logic rst_n = 1'b0;
+    logic clear = 1'b0;
     logic req_valid, req_ready, req_hit;
     key_t req_hit_key, next_free_key, rsp_key;
     word_t req_word;
@@ -36,7 +36,7 @@ module tdl_tinylfu_policy_test #(
     logic [15:0] req_aging_period;
     logic [DICT_SIZE-1:0] valid_bits;
     logic dict_full;
-    logic rsp_valid, rsp_ready, rsp_admit, rsp_bf_filtered, commit, aging_done;
+    logic rsp_valid, rsp_ready, rsp_admit, rsp_bf_filtered, commit, aging_done, mem_init_done;
 
     word_t resident [0:DICT_SIZE-1];
     int local_counts [0:DICT_SIZE-1];
@@ -50,6 +50,22 @@ module tdl_tinylfu_policy_test #(
 
     always #(CLK_PERIOD / 2) clk = ~clk;
 
+    // Both banks initialize even with BF disabled. Later maintenance must retain readiness.
+    always @(posedge clk) begin
+        static int cycles_after_reset = 0;
+        if (!rst_n || clear)
+            cycles_after_reset = 0;
+        else if (cycles_after_reset < 256)
+            cycles_after_reset++;
+        #1ns;
+        if ({dut.bf_init_done, dut.cms_init_done, mem_init_done} !==
+            {cycles_after_reset >= 128, cycles_after_reset >= 256, cycles_after_reset >= 256})
+            $fatal(1, "N=%0d init cycle %0d: BF/CMS/combined ready=%b/%b/%b",
+                   DICT_SIZE, cycles_after_reset, dut.bf_init_done, dut.cms_init_done, mem_init_done);
+        if (cycles_after_reset < 256 && {req_ready, rsp_valid, aging_done} !== '0)
+            $fatal(1, "N=%0d handshake or service during initialization", DICT_SIZE);
+    end
+
     assign dict_full = &valid_bits;
     always_comb begin
         next_free_key = '0;
@@ -61,19 +77,6 @@ module tdl_tinylfu_policy_test #(
     function automatic config_t settings(input bit cu_disable, input bit aging_disable,
                                          input bit bf_en, input int period);
         return {cu_disable, aging_disable, bf_en, 16'(period)};
-    endfunction
-
-    function automatic logic [11:0] ref_hash(input word_t word, input int hash_index);
-        word_t mixed;
-        logic [11:0] result;
-        result = '0;
-        for (int byte_index = 0; byte_index < 4; byte_index++) begin
-            mixed = mix32(TABLE_SEED ^ ((hash_index + 1) * 32'h9E37_79B9)
-                          ^ ((byte_index + 1) * 32'h85EB_CA6B)
-                          ^ ((int'(word[8*byte_index +: 8]) + 1) * 32'hC2B2_AE35));
-            result ^= mixed[11:0];
-        end
-        return result;
     endfunction
 
     function automatic decision_t predict(input word_t word, input config_t cfg);
@@ -178,6 +181,19 @@ module tdl_tinylfu_policy_test #(
             aging_pulses++;
     endtask
 
+    task automatic reset_model();
+        valid_bits   = '0;
+        bf_active    = '0;
+        bf_old       = '0;
+        period_words = 0;
+        last_period  = 0;
+        foreach (local_counts[row]) local_counts[row] = 0;
+        foreach (cms_row0[row]) begin
+            cms_row0[row] = 0;
+            cms_row1[row] = 0;
+        end
+    endtask
+
     task automatic reset_dut();
         int aging_pulses;
         @(negedge clk);
@@ -192,18 +208,9 @@ module tdl_tinylfu_policy_test #(
         req_aging_period  = '0;
         rsp_ready         = 1'b0;
         commit            = 1'b0;
-        valid_bits        = '0;
-        bf_active         = '0;
-        bf_old            = '0;
-        period_words      = 0;
-        last_period       = 0;
-        foreach (local_counts[row]) local_counts[row] = 0;
-        foreach (cms_row0[row]) begin
-            cms_row0[row] = 0;
-            cms_row1[row] = 0;
-        end
+        reset_model();
         #1ns;
-        if ({req_ready, rsp_valid, aging_done} !== 3'b000)
+        if ({req_ready, rsp_valid, aging_done, mem_init_done} !== 4'b0000)
             $fatal(1, "N=%0d outputs active during reset", DICT_SIZE);
         tick();
         @(negedge clk);
@@ -217,8 +224,7 @@ module tdl_tinylfu_policy_test #(
         check_statistics("reset");
     endtask
 
-    task automatic request_word(input word_t word, input config_t cfg, input decision_t decision);
-        int cycles;
+    task automatic begin_request(input word_t word, input config_t cfg, input decision_t decision);
         if ({req_ready, rsp_valid} !== 2'b10)
             $fatal(1, "N=%0d policy not idle before request", DICT_SIZE);
         @(negedge clk);
@@ -227,12 +233,20 @@ module tdl_tinylfu_policy_test #(
         req_hit_key       = decision.key;
         req_word          = word;
         {req_cu_disable, req_aging_disable, req_bf_en, req_aging_period} = cfg;
+        #1ns;
+        if (dut.hash_in_valid !== !decision.hit || req_ready !== 1'b1)
+            $fatal(1, "N=%0d word=%h incorrect hash request or unexpected stall", DICT_SIZE, word);
         tick();
         req_valid         = 1'b0;
         req_hit           = !decision.hit;
         req_hit_key       = ~decision.key;
         req_word          = ~word;
         {req_cu_disable, req_aging_disable, req_bf_en, req_aging_period} = ~cfg;
+    endtask
+
+    task automatic request_word(input word_t word, input config_t cfg, input decision_t decision);
+        int cycles;
+        begin_request(word, cfg, decision);
         cycles = 0;
         while (rsp_valid === 1'b0 && cycles < 24) begin
             if ({req_ready, aging_done} !== 2'b00)
@@ -282,15 +296,14 @@ module tdl_tinylfu_policy_test #(
         end
 
         expect_aging = 1'b0;
-        if (last_period != int'(cfg.period) || cfg.period == 0 || (cfg.aging_disable && !cfg.bf_en))
+        if (last_period != int'(cfg.period))
             period_words = 0;
         last_period = int'(cfg.period);
-        if (cfg.period != 0 && (!cfg.aging_disable || cfg.bf_en)) begin
-            period_words++;
-            expect_aging = period_words == last_period;
+        if (cfg.period != 0) begin
+            period_words = (period_words + 1) % last_period;
+            expect_aging = period_words == 0 && (!cfg.aging_disable || cfg.bf_en);
         end
         if (expect_aging) begin
-            period_words = 0;
             if (cfg.bf_en) begin
                 bf_old = bf_active;
                 bf_active = '0;
@@ -327,6 +340,10 @@ module tdl_tinylfu_policy_test #(
 
         @(negedge clk);
         commit = 1'b1;
+        #1ns;
+        if ({dut.word_commit, dut.bf_commit, dut.cms_commit} !==
+            {1'b1, expected.update_bf, expected.update_cms})
+            $fatal(1, "N=%0d word=%h incorrect commit routing", DICT_SIZE, word);
         tick();
         commit = 1'b0;
         commit_model(word, cfg, expected, expect_aging);
@@ -347,11 +364,11 @@ module tdl_tinylfu_policy_test #(
 
         cfg = settings(0, 1, 0, 0);
         for (int row = 0; row < DICT_SIZE; row++)
-            transact(32'h1220_0000 + word_t'(row), cfg);
+            transact(13'h0200 + word_t'(row), cfg);
         // Find a candidate whose first CMS estimate is one, tying the resident minimum.
         found_candidate = 1'b0;
         for (int offset = 0; offset < 4096 && !found_candidate; offset++) begin
-            candidate = 32'h81b0_0000 + word_t'(offset);
+            candidate = 13'h1000 + word_t'(offset);
             expected = predict(candidate, cfg);
             found_candidate = !expected.hit && !expected.admit;
         end
@@ -372,14 +389,14 @@ module tdl_tinylfu_policy_test #(
             for (int row = 0; row < DICT_SIZE; row++)
                 repeat (15 - local_counts[row]) transact(resident[row], cfg);
             // Even a saturated CMS estimate ties the resident minimum.
-            repeat (16) transact(32'hdeaf_beef, cfg);
+            repeat (16) transact(13'h1eef, cfg);
         end
     endtask
 
     task automatic test_filter_and_aging();
         word_t word_a, word_b;
-        word_a = 32'h1234_5678;
-        word_b = 32'h9abc_def0;
+        word_a = 13'h1678;
+        word_b = 13'h1ef0;
         // Freeze BF while running CMS aging, then use the saved history to admit word_a.
         transact(word_a, settings(0, 1, 1, 0), 2, 4);
         transact(word_b, settings(1, 0, 0, 1));
@@ -393,6 +410,144 @@ module tdl_tinylfu_policy_test #(
         transact(word_a, settings(0, 1, 1, 1)); // Exact hit, BF-only aging.
         transact(word_b, settings(0, 0, 1, 2));
         transact(word_a, settings(0, 0, 1, 2)); // Second word reaches the new period.
+
+        // Check the actual BF banks and aging_done for both examples in section 8.3.4.
+        for (int first_bf = 4; first_bf <= 5; first_bf++) begin
+            reset_dut();
+            repeat (2) transact(word_a, settings(0, 0, 1, 4));
+            repeat (first_bf - 3) transact(word_a, settings(0, 1, 0, 4));
+            repeat (9 - first_bf) transact(word_a, settings(0, 1, 1, 4));
+        end
+    endtask
+
+    task automatic clear_policy(input string phase, input bit wait_init = 1);
+        logic [DICT_SIZE-1:0][3:0] counts_before;
+        if (dut.state.name() != phase)
+            $fatal(1, "N=%0d expected %s before clear, got %s", DICT_SIZE, phase, dut.state.name());
+        @(negedge clk);
+        counts_before = dut.local_cnt;
+        // Clear must win even if both endpoints and the commit source are active.
+        clear     = 1'b1;
+        req_valid = 1'b1;
+        req_hit   = 1'b0;
+        rsp_ready = 1'b1;
+        commit    = 1'b1;
+        #1ns;
+        if ({req_ready, rsp_valid, rsp_admit, rsp_key, rsp_bf_filtered, aging_done,
+             dut.word_commit, dut.bf_commit, dut.cms_commit, dut.word_updates_done,
+             dut.hash_in_valid, dut.hash_out_ready, dut.u_bf.req_valid, dut.u_bf.rsp_ready,
+             dut.u_cms.req_valid, dut.u_cms.rsp_ready, dut.local_aging_req,
+             dut.bf_rotate_req, dut.cms_aging_req, dut.u_bf.ram_write, dut.u_cms.ram_write} !== '0)
+            $fatal(1, "N=%0d %s: transfer or update enabled during clear", DICT_SIZE, phase);
+        if (dut.local_cnt !== counts_before)
+            $fatal(1, "N=%0d %s: local counts cleared before clock edge", DICT_SIZE, phase);
+        tick();
+        if (dut.state.name() != "ST_IDLE" ||
+            {dut.local_cnt, dut.local_aging_done, dut.key_q, dut.hit_q, dut.admit_q,
+             dut.bf_filtered_q, dut.cu_disable_q, dut.aging_disable_q, dut.aging_period_q,
+             dut.bf_en_q, dut.bf_h0_q, dut.bf_h1_q, dut.cms_h0_q, dut.cms_h1_q,
+             dut.u_hash.valid_q, dut.u_aging_ctrl.words_in_period, dut.u_aging_ctrl.pending_ops,
+             mem_init_done, aging_done} !== '0)
+            $fatal(1, "N=%0d %s: state retained after clear", DICT_SIZE, phase);
+        reset_model();
+        @(negedge clk);
+        clear     = 1'b0;
+        req_valid = 1'b0;
+        rsp_ready = 1'b0;
+        commit    = 1'b0;
+        if (wait_init) begin
+            repeat (256) tick();
+            if ({mem_init_done, req_ready, rsp_valid, aging_done} !== 4'b1100)
+                $fatal(1, "N=%0d %s: restart failed after 256 cycles", DICT_SIZE, phase);
+            check_statistics(phase);
+        end
+    endtask
+
+    // The sample from the specification has two distinct BF RAM words.
+    task automatic start_service();
+        word_t word = 13'h10c8;
+        config_t cfg = settings(0, 0, 1, 1);
+        decision_t d = predict(word, cfg);
+        request_word(word, cfg, d);
+        check_response(word, d);
+        accept_response();
+        @(negedge clk);
+        commit = 1'b1;
+        tick();
+        commit = 1'b0;
+        if ({dut.aging_busy, dut.bf_busy} !== 2'b11)
+            $fatal(1, "N=%0d expected pending maintenance and second BF write", DICT_SIZE);
+    endtask
+
+    task automatic test_clear();
+        word_t word = 13'h10c8;
+        config_t cfg = settings(1, 0, 1, 1024);
+        config_t no_bf = settings(1, 1, 0, 4);
+        decision_t d;
+        reset_dut();
+        // First BF rejection, then admission and eight hits as in the specification.
+        repeat (10) transact(word, cfg);
+        if (dut.local_cnt[0] !== 4'd9 || dut.u_aging_ctrl.words_in_period !== 16'd10)
+            $fatal(1, "N=%0d wrong counts after ten identical samples", DICT_SIZE);
+        clear_policy("ST_IDLE", 0);
+        repeat (150) tick(); // BF ready, CMS still initializing.
+        clear_policy("ST_IDLE");
+
+        begin_request(word, cfg, predict(word, cfg));
+        clear_policy("ST_HASH_WAIT");
+        begin_request(word, cfg, predict(word, cfg));
+        tick();
+        clear_policy("ST_BF_REQ");
+        begin_request(word, cfg, predict(word, cfg));
+        repeat (2) tick();
+        clear_policy("ST_BF_WAIT");
+        begin_request(word, no_bf, predict(word, no_bf));
+        tick();
+        clear_policy("ST_CMS_REQ");
+        begin_request(word, no_bf, predict(word, no_bf));
+        repeat (2) tick();
+        clear_policy("ST_CMS_WAIT");
+
+        d = predict(word, cfg);
+        request_word(word, cfg, d);
+        check_response(word, d);
+        clear_policy("ST_RESPONSE");
+        transact(word, cfg);
+        d = predict(word, cfg);
+        request_word(word, cfg, d);
+        check_response(word, d);
+        accept_response();
+        clear_policy("ST_WAIT_COMMIT");
+
+        // A hit on a nonzero key must also be cancelled, even on the commit edge.
+        transact('0, no_bf);
+        transact(word, no_bf);
+        d = predict(word, no_bf);
+        request_word(word, no_bf, d);
+        check_response(word, d);
+        accept_response();
+        clear_policy("ST_WAIT_COMMIT");
+
+        start_service();
+        clear_policy("ST_WAIT_WRITES");
+        start_service();
+        repeat (2) tick();
+        if (dut.local_aging_req !== 1'b1)
+            $fatal(1, "N=%0d missing local aging request", DICT_SIZE);
+        clear_policy("ST_WAIT_AGING");
+        start_service();
+        repeat (150) tick();
+        if ({dut.bf_busy, dut.cms_busy, dut.aging_busy} !== 3'b011)
+            $fatal(1, "N=%0d expected BF complete with CMS still aging", DICT_SIZE);
+        clear_policy("ST_WAIT_AGING");
+        start_service();
+        for (int i = 0; i < 520 && !aging_done; i++)
+            tick();
+        if (aging_done !== 1'b1)
+            $fatal(1, "N=%0d missing completion before clear", DICT_SIZE);
+        clear_policy("ST_WAIT_AGING");
+        // The next interval must start from scratch with no stale response or completion.
+        repeat (4) transact(word, settings(0, 0, 1, 4));
     endtask
 
     task automatic test_reset_in_flight();
@@ -400,7 +555,7 @@ module tdl_tinylfu_policy_test #(
         decision_t expected;
         word_t word;
         cfg = settings(0, 0, 1, 1);
-        word = 32'h2143_6587;
+        word = 13'h0587;
         expected = predict(word, cfg);
         request_word(word, cfg, expected);
         check_response(word, expected);
@@ -434,7 +589,7 @@ module tdl_tinylfu_policy_test #(
                 if (valid_bits[row] && $urandom_range(1, 0) == 1)
                     word = resident[row];
                 else
-                    word = 32'hbad0_0000 + word_t'($urandom_range(48, 0));
+                    word = 13'h1800 + word_t'($urandom_range(48, 0));
                 transact(word, cfg, int'($urandom_range(3, 0)), int'($urandom_range(3, 0)));
             end
         end
@@ -446,6 +601,7 @@ module tdl_tinylfu_policy_test #(
         test_admission();
         reset_dut();
         test_filter_and_aging();
+        test_clear();
         test_reset_in_flight();
         test_random_words();
         $display("PASS DICT_SIZE=%0d (%0d commits, %0d aging services)",
@@ -458,10 +614,11 @@ module tdl_tinylfu_policy_tb_top;
     timeunit 1ns;
     timeprecision 1ps;
 
-    logic [1:0] done;
+    logic [2:0] done;
     bit test_passed = 1'b0;
     tdl_tinylfu_policy_test #(.DICT_SIZE(5))   test_small (.done(done[0]));
     tdl_tinylfu_policy_test #(.DICT_SIZE(256)) test_full  (.done(done[1]));
+    tdl_tinylfu_policy_test #(.DICT_SIZE(2))   test_min   (.done(done[2]));
 
     initial begin
         wait (&done);

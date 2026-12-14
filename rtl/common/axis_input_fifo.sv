@@ -7,6 +7,7 @@ module axis_input_fifo #(
 )(
     input  logic                  clk,
     input  logic                  rst_n,
+    input  logic                  clear,  // Синхронная очистка очереди
 
     // Порт AXI-Stream Slave
     input  logic [WIDTH-1:0]      tdata,
@@ -15,19 +16,22 @@ module axis_input_fifo #(
 
     // Выходной интерфейс чтения для FSM кодера передатчика
     input  logic                  r_en,   // Сигнал чтения
-    output logic [WIDTH-1:0]      r_data, // Выходные 32-битные данные
+    output logic [WIDTH-1:0]      r_data, // Головное слово при empty=0
     output logic                  empty,  // Флаг отсутствия данных
-    output logic                  full    // Флаг переполнения
+    output logic                  full    // Свободных мест нет
 );
 
-    // Внутреннее FIFO блокирует запись при full, поэтому push соответствует tvalid && tready.
+    // При full чтение освобождает место для записи только со следующего такта.
+    assign tready = !full && !clear;
+
     fifo #(
         .WIDTH(WIDTH),
         .DEPTH(DEPTH)
     ) fifo_inst (
         .clk   (clk   ),
         .rst_n (rst_n ),
-        .w_en  (tvalid),
+        .clear (clear ),
+        .w_en  (tvalid && !clear),
         .w_data(tdata ),
         .r_en  (r_en  ),
         .r_data(r_data),
@@ -35,16 +39,13 @@ module axis_input_fifo #(
         .empty (empty )
     );
 
-    // При полном FIFO одновременное чтение освобождает место для следующего такта.
-    assign tready = !full;
-
 `ifndef SYNTHESIS
     // Проверки параметров при запуске моделирования.
     initial begin
         assert (WIDTH > 0)
             else $error("axis_input_fifo requires WIDTH > 0");
-        assert ((DEPTH >= 2) && ((DEPTH & (DEPTH - 1)) == 0))
-            else $error("axis_input_fifo requires DEPTH to be a power of two >= 2");
+        assert (DEPTH >= 2)
+            else $error("axis_input_fifo requires DEPTH >= 2");
     end
 `endif
 
