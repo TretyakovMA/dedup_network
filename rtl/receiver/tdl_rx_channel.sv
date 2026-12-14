@@ -1,33 +1,40 @@
 `ifndef TDL_RX_CHANNEL
 `define TDL_RX_CHANNEL
-// Декодирует RAW, KEY и SYNC и выдаёт восстановленные слова через FWFT FIFO.
+// Декодирует кадры SDR и выдаёт проверенные измерения через FWFT FIFO.
 module tdl_rx_channel #(
-    parameter int DATA_WIDTH    = 32,
+    parameter int SAMPLE_WIDTH  = 13,
     parameter int DICT_SIZE     = 256,
     parameter int RX_FIFO_DEPTH = 16
 ) (
-    input  logic                  clk,
-    input  logic                  rst_n,
-    input  logic                  channel_en,
-    input  logic                  sdr_clk,
-    input  logic                  sdr_data,
-    output logic                  sdr_ready,
+    input  logic                    clk,
+    input  logic                    rst_n,
+    input  logic                    channel_en_next,
+    input  logic                    ch_soft_reset,
+    input  logic                    flush_ch_dict,
+    input  logic                    clr_ch_counters,
+    input  logic                    sdr_clk,
+    input  logic                    sdr_data,
+    output logic                    sdr_ready,
 
-    output logic [DATA_WIDTH-1:0] fifo_data,
-    output logic                  fifo_valid,
-    input  logic                  fifo_pop,
-    output logic                  word_commit,
+    output logic [SAMPLE_WIDTH-1:0] fifo_data,
+    output logic                    fifo_valid,
+    input  logic                    fifo_pop,
+    output logic                    word_commit,
 
-    output logic                  rx_fifo_full,
-    output logic                  key_out_of_range,
-    output logic [1:0]            ch_fsm_state,
-    output logic                  sync_active,
-    output logic                  key_oor_event,
-    output logic                  fifo_ovf_event,
-    output logic [6:0]            occupied_entries_scaled,
-    output logic                  dict_full,
-    output logic [31:0]           cnt_ch_decoded,
-    output logic [31:0]           cnt_ch_desync
+    output logic                    bit_arrival,
+    output logic                    fifo_empty,
+    output logic                    fifo_full,
+    output logic [1:0]              ch_fsm_state,
+    output logic [6:0]              fifo_level,
+    output logic [8:0]              valid_entries,
+    output logic                    crc_err_event,
+    output logic                    key_oor_event,
+    output logic                    invalid_key_event,
+    output logic                    frame_lost_event,
+    output logic [31:0]             cnt_ch_decoded,
+    output logic [31:0]             cnt_ch_dropped,
+    output logic [31:0]             cnt_ch_crc_errors,
+    output logic [31:0]             cnt_ch_invalid_key
 );
 
     import tdl_tx_pkg::*;
@@ -40,159 +47,171 @@ module tdl_rx_channel #(
 
     key_state_t key_state_q;
 
-    logic        frame_busy;
-    logic        frame_valid;
-    logic        frame_ready;
-    logic [1:0]  frame_type;
-    logic [7:0]  frame_key;
-    logic [31:0] frame_data;
-    logic        process_frame;
-    logic        frame_key_oor;
-    logic        key_miss;
+    logic                    bit_valid, bit_ready, bit_data;
+    logic                    frame_lost_next;
+    logic                    dict_invalidate;
+    logic                    frame_valid, frame_ready;
+    frame_t                  frame_type;
+    logic [KEY_WIDTH-1:0]    frame_key;
+    logic [SAMPLE_WIDTH-1:0] frame_data;
+    logic                    frame_key_oor, updates_dict;
 
-    logic                  dict_wr_en;
-    logic                  dict_rd_en;
-    logic                  dict_rd_valid;
-    logic                  dict_rd_entry_valid;
-    logic [DATA_WIDTH-1:0] dict_rd_data;
-    logic                  key_result_ready;
-    logic                  key_entry_valid;
-    logic                  key_entry_valid_q;
-    logic [$clog2(DICT_SIZE+1)-1:0] occupied_count;
-    logic [7:0]                    occupied_pairs;
+    logic                    dict_wr_en, dict_rd_en;
+    logic                    dict_rd_valid, dict_rd_entry_valid;
+    logic [SAMPLE_WIDTH-1:0] dict_rd_data, held_key_data_q;
+    logic                    key_reply, key_available;
+    logic                    sample_valid, sample_ready, fifo_full_next;
+    logic [SAMPLE_WIDTH-1:0] fifo_write_data;
 
-    logic                  fifo_empty;
-    logic [DATA_WIDTH-1:0] fifo_write_data;
+    assign updates_dict  = (frame_type == FRAME_SYNC) || (frame_type == FRAME_REFRESH_SYNC);
+    assign frame_key_oor = (frame_type != FRAME_RAW) && ({1'b0, frame_key} >= 9'(DICT_SIZE));
 
-    assign process_frame = rst_n && channel_en && frame_valid;
-    assign frame_key_oor = ((frame_type == FRAME_KEY) || (frame_type == FRAME_SYNC)) &&
-                           (int'(frame_key) >= DICT_SIZE);
-
-    assign dict_rd_en = process_frame && (frame_type == FRAME_KEY) && !frame_key_oor &&
+    assign dict_rd_en = frame_valid && (frame_type == FRAME_KEY) && !frame_key_oor &&
                         (key_state_q == KEY_IDLE);
-    // Словарь держит rd_data до следующего запроса. При паузе сохраняем валидность строки.
-    assign key_result_ready = dict_rd_valid || (key_state_q == KEY_HELD);
-    assign key_entry_valid = dict_rd_valid ? dict_rd_entry_valid : key_entry_valid_q;
-    assign key_miss = process_frame && (frame_type == FRAME_KEY) && key_result_ready && !key_entry_valid;
+    // Только ответ на текущее чтение KEY может завершить дескриптор.
+    assign key_reply = (key_state_q == KEY_READING) && dict_rd_valid;
+    assign key_available = (key_reply && dict_rd_entry_valid) || (key_state_q == KEY_HELD);
+    assign invalid_key_event = frame_valid && key_reply && !dict_rd_entry_valid;
+    assign key_oor_event = frame_valid && frame_key_oor;
+    assign sample_valid = frame_valid && !frame_key_oor &&
+                          ((frame_type != FRAME_KEY) || key_available);
+    assign frame_ready = word_commit || key_oor_event || invalid_key_event;
+    assign dict_wr_en = word_commit && updates_dict;
 
-    assign key_oor_event = process_frame && frame_key_oor;
-    assign word_commit = process_frame && !rx_fifo_full && !frame_key_oor &&
-                         ((frame_type == FRAME_RAW) || (frame_type == FRAME_SYNC) ||
-                          ((frame_type == FRAME_KEY) && key_result_ready && key_entry_valid));
-    assign frame_ready = word_commit || key_oor_event || key_miss;
-    assign dict_wr_en = word_commit && (frame_type == FRAME_SYNC);
+    assign fifo_write_data = (frame_type != FRAME_KEY) ? frame_data :
+                             (key_state_q == KEY_HELD) ? held_key_data_q : dict_rd_data;
 
-    assign fifo_write_data = (frame_type == FRAME_KEY) ? dict_rd_data : DATA_WIDTH'(frame_data);
-    assign fifo_valid = !fifo_empty;
-    // Заполненное FIFO задерживает кадр в десериализаторе, поэтому потери слова нет.
-    assign fifo_ovf_event = 1'b0;
-    assign ch_fsm_state = {1'b0, frame_busy};
-    assign occupied_pairs = 8'(occupied_count >> 1);
-    assign occupied_entries_scaled = occupied_pairs[7] ? 7'd127 : occupied_pairs[6:0];
+    tdl_rx_sdr_input u_sdr_input (
+        .clk,
+        .rst_n,
+        .ch_soft_reset,
+        .sdr_clk,
+        .sdr_data,
+        .sdr_ready,
+        .channel_en_next,
+        .fifo_full_next,
+        .sample_pending_next(sample_valid && !sample_ready),
+        .frame_lost_next,
+        .bit_valid,
+        .bit_data,
+        .bit_ready,
+        .bit_level          (),
+        .bit_arrival
+    );
 
     tdl_rx_deserializer u_deserializer (
-        .clk         (clk),
-        .rst_n       (rst_n),
-        .channel_en  (channel_en),
-        .sdr_clk     (sdr_clk),
-        .sdr_data    (sdr_data),
-        .sdr_ready   (sdr_ready),
-        .frame_valid (frame_valid),
-        .frame_ready (frame_ready),
-        .frame_type  (frame_type),
-        .frame_key   (frame_key),
-        .frame_data  (frame_data),
-        .frame_busy  (frame_busy)
+        .clk,
+        .rst_n,
+        .ch_soft_reset,
+        .bit_valid,
+        .bit_ready,
+        .bit_data,
+        .frame_lost_next,
+        .frame_valid,
+        .frame_ready,
+        .frame_type,
+        .frame_key,
+        .frame_data,
+        .ch_fsm_state,
+        .crc_err_event,
+        .frame_lost_event,
+        .dict_invalidate
     );
 
     tdl_rx_dict #(
-        .DATA_WIDTH (DATA_WIDTH),
-        .DICT_SIZE  (DICT_SIZE)
+        .SAMPLE_WIDTH (SAMPLE_WIDTH),
+        .DICT_SIZE    (DICT_SIZE)
     ) u_dict (
         .clk            (clk),
         .rst_n          (rst_n),
+        .clear          (ch_soft_reset || flush_ch_dict || dict_invalidate),
         .wr_en          (dict_wr_en),
         .wr_key         (frame_key),
-        .wr_data        (fifo_write_data),
+        .wr_data        (frame_data),
         .rd_en          (dict_rd_en),
         .rd_key         (frame_key),
         .rd_valid       (dict_rd_valid),
         .rd_entry_valid (dict_rd_entry_valid),
         .rd_data        (dict_rd_data),
-        .occupied_count (occupied_count),
-        .dict_full      (dict_full)
+        .valid_entries  (valid_entries)
     );
 
-    // Поп уже выставленного арбитром слова разрешён и после выключения канала.
-    fifo #(
-        .WIDTH (DATA_WIDTH),
-        .DEPTH (RX_FIFO_DEPTH)
+    // Извлечение доступно независимо от разрешения приёма канала.
+    tdl_rx_fifo #(
+        .SAMPLE_WIDTH  (SAMPLE_WIDTH),
+        .RX_FIFO_DEPTH (RX_FIFO_DEPTH)
     ) u_fifo (
-        .clk    (clk),
-        .rst_n  (rst_n),
-        .w_en   (word_commit),
-        .w_data (fifo_write_data),
-        .r_en   (fifo_pop),
-        .r_data (fifo_data),
-        .full   (rx_fifo_full),
-        .empty  (fifo_empty)
+        .clk,
+        .rst_n,
+        .ch_soft_reset,
+        .sample_valid,
+        .sample_data   (fifo_write_data),
+        .sample_ready,
+        .word_commit,
+        .fifo_valid,
+        .fifo_data,
+        .fifo_pop,
+        .fifo_level,
+        .fifo_empty,
+        .fifo_full,
+        .fifo_full_next
     );
 
+    // При готовом FIFO ответ сразу идёт на запись. В паузе сохраняем
+    // измерение один раз и удерживаем дескриптор до word_commit.
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            key_state_q       <= KEY_IDLE;
-            key_entry_valid_q <= 1'b0;
+            key_state_q     <= KEY_IDLE;
+            held_key_data_q <= '0;
         end
-        else if (frame_ready) begin
+        else if (ch_soft_reset || frame_ready) begin
             key_state_q <= KEY_IDLE;
         end
         else if (dict_rd_en) begin
             key_state_q <= KEY_READING;
         end
-        else if (dict_rd_valid) begin
-            key_state_q       <= KEY_HELD;
-            key_entry_valid_q <= dict_rd_entry_valid;
+        else if (key_reply && dict_rd_entry_valid && !sample_ready) begin
+            held_key_data_q <= dict_rd_data;
+            key_state_q     <= KEY_HELD;
         end
     end
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            key_out_of_range <= 1'b0;
-            sync_active      <= 1'b0;
-            cnt_ch_decoded   <= 32'd0;
-            cnt_ch_desync    <= 32'd0;
+            cnt_ch_decoded     <= '0;
+            cnt_ch_dropped     <= '0;
+            cnt_ch_crc_errors  <= '0;
+            cnt_ch_invalid_key <= '0;
+        end
+        else if (clr_ch_counters) begin
+            cnt_ch_decoded     <= '0;
+            cnt_ch_dropped     <= '0;
+            cnt_ch_crc_errors  <= '0;
+            cnt_ch_invalid_key <= '0;
         end
         else begin
-            // Статус диапазона относится к последнему обработанному кадру.
-            if (frame_ready) begin
-                key_out_of_range <= key_oor_event;
-            end
-            if (word_commit) begin
+            if (word_commit && !(&cnt_ch_decoded)) begin
                 cnt_ch_decoded <= cnt_ch_decoded + 32'd1;
             end
-
-            // SYNC устанавливает признак синхронизации, ошибки ключа его сбрасывают.
-            if (key_oor_event || key_miss) begin
-                sync_active   <= 1'b0;
-                cnt_ch_desync <= cnt_ch_desync + 32'd1;
+            if ((key_oor_event || invalid_key_event || crc_err_event || frame_lost_event) &&
+                !(&cnt_ch_dropped)) begin
+                cnt_ch_dropped <= cnt_ch_dropped + 32'd1;
             end
-            else if (dict_wr_en) begin
-                sync_active <= 1'b1;
+            if (crc_err_event && !(&cnt_ch_crc_errors)) begin
+                cnt_ch_crc_errors <= cnt_ch_crc_errors + 32'd1;
+            end
+            if (invalid_key_event && !(&cnt_ch_invalid_key)) begin
+                cnt_ch_invalid_key <= cnt_ch_invalid_key + 32'd1;
             end
         end
     end
 
 `ifndef SYNTHESIS
     initial begin
-        assert (DATA_WIDTH == 32)
-            else $error("tdl_rx_channel requires DATA_WIDTH == 32");
+        assert (SAMPLE_WIDTH == 13)
+            else $error("tdl_rx_channel requires SAMPLE_WIDTH == 13");
     end
 
-    always @(posedge clk) begin
-        if (key_miss) begin
-            $warning("tdl_rx_channel received KEY for empty row 0x%02h", frame_key);
-        end
-    end
 `endif
 
 endmodule

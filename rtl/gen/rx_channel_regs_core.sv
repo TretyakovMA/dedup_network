@@ -68,18 +68,16 @@ module rx_channel_regs_core (
     // Address Decode
     //--------------------------------------------------------------------------
     typedef struct {
-        logic CH_CTRL;
+        logic CH_CMD;
         logic CH_STATUS;
         logic CH_INT_ENABLE;
         logic CH_INT_STATUS;
         logic CH_TID_CFG;
         logic CH_MSI_VECTOR;
-        logic CH_ACTIVE_CFG;
-        logic CH_DICT_STATUS;
-        logic CH_TIMEOUT;
-        logic CNT_CH_CRC_ERRORS;
         logic CNT_CH_DECODED;
-        logic CNT_CH_DESYNC;
+        logic CNT_CH_DROPPED;
+        logic CNT_CH_CRC_ERRORS;
+        logic CNT_CH_INVALID_KEY;
     } decoded_reg_strb_t;
     decoded_reg_strb_t decoded_reg_strb;
     logic decoded_err;
@@ -98,7 +96,7 @@ module rx_channel_regs_core (
         is_external = '0;
         is_valid_addr = '0;
         is_valid_rw = '1; // No valid RW check
-        decoded_reg_strb.CH_CTRL = cpuif_req_masked & (cpuif_addr == 6'h0);
+        decoded_reg_strb.CH_CMD = cpuif_req_masked & (cpuif_addr == 6'h0) & cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h0);
         decoded_reg_strb.CH_STATUS = cpuif_req_masked & (cpuif_addr == 6'h4) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h4);
@@ -112,18 +110,14 @@ module rx_channel_regs_core (
         decoded_reg_strb.CH_MSI_VECTOR = cpuif_req_masked & (cpuif_addr == 6'h14);
         is_external |= cpuif_req_masked & (cpuif_addr == 6'h14);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h14);
-        decoded_reg_strb.CH_ACTIVE_CFG = cpuif_req_masked & (cpuif_addr == 6'h18) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_CH_DECODED = cpuif_req_masked & (cpuif_addr == 6'h18) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h18);
-        decoded_reg_strb.CH_DICT_STATUS = cpuif_req_masked & (cpuif_addr == 6'h1c) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_CH_DROPPED = cpuif_req_masked & (cpuif_addr == 6'h1c) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h1c);
-        decoded_reg_strb.CH_TIMEOUT = cpuif_req_masked & (cpuif_addr == 6'h20) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_CH_CRC_ERRORS = cpuif_req_masked & (cpuif_addr == 6'h20) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h20);
-        decoded_reg_strb.CNT_CH_CRC_ERRORS = cpuif_req_masked & (cpuif_addr == 6'h24) & !cpuif_req_is_wr;
+        decoded_reg_strb.CNT_CH_INVALID_KEY = cpuif_req_masked & (cpuif_addr == 6'h24) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h24);
-        decoded_reg_strb.CNT_CH_DECODED = cpuif_req_masked & (cpuif_addr == 6'h28) & !cpuif_req_is_wr;
-        is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h28);
-        decoded_reg_strb.CNT_CH_DESYNC = cpuif_req_masked & (cpuif_addr == 6'h2c) & !cpuif_req_is_wr;
-        is_valid_addr |= cpuif_req_masked & (cpuif_addr == 6'h2c);
         decoded_err = ~is_valid_addr & decoded_req;
         decoded_req_is_external = is_external;
     end
@@ -159,9 +153,21 @@ module rx_channel_regs_core (
             struct {
                 logic next;
                 logic load_next;
-            } ch_en;
-        } CH_CTRL;
+            } ch_soft_reset;
+            struct {
+                logic next;
+                logic load_next;
+            } flush_ch_dict;
+            struct {
+                logic next;
+                logic load_next;
+            } clr_ch_counters;
+        } CH_CMD;
         struct {
+            struct {
+                logic next;
+                logic load_next;
+            } crc_err_en;
             struct {
                 logic next;
                 logic load_next;
@@ -169,9 +175,17 @@ module rx_channel_regs_core (
             struct {
                 logic next;
                 logic load_next;
-            } fifo_ovf_en;
+            } invalid_key_en;
+            struct {
+                logic next;
+                logic load_next;
+            } frame_lost_en;
         } CH_INT_ENABLE;
         struct {
+            struct {
+                logic next;
+                logic load_next;
+            } crc_err_stat;
             struct {
                 logic next;
                 logic load_next;
@@ -179,7 +193,11 @@ module rx_channel_regs_core (
             struct {
                 logic next;
                 logic load_next;
-            } fifo_ovf_stat;
+            } invalid_key_stat;
+            struct {
+                logic next;
+                logic load_next;
+            } frame_lost_stat;
         } CH_INT_STATUS;
     } field_combo_t;
     field_combo_t field_combo;
@@ -188,50 +206,146 @@ module rx_channel_regs_core (
         struct {
             struct {
                 logic value;
-            } ch_en;
-        } CH_CTRL;
+            } ch_soft_reset;
+            struct {
+                logic value;
+            } flush_ch_dict;
+            struct {
+                logic value;
+            } clr_ch_counters;
+        } CH_CMD;
         struct {
+            struct {
+                logic value;
+            } crc_err_en;
             struct {
                 logic value;
             } key_oor_en;
             struct {
                 logic value;
-            } fifo_ovf_en;
+            } invalid_key_en;
+            struct {
+                logic value;
+            } frame_lost_en;
         } CH_INT_ENABLE;
         struct {
+            struct {
+                logic value;
+            } crc_err_stat;
             struct {
                 logic value;
             } key_oor_stat;
             struct {
                 logic value;
-            } fifo_ovf_stat;
+            } invalid_key_stat;
+            struct {
+                logic value;
+            } frame_lost_stat;
         } CH_INT_STATUS;
     } field_storage_t;
     field_storage_t field_storage;
 
-    // Field: rx_channel_regs.CH_CTRL.ch_en
+    // Field: rx_channel_regs.CH_CMD.ch_soft_reset
     always_comb begin
         automatic logic [0:0] next_c;
         automatic logic load_next_c;
-        next_c = field_storage.CH_CTRL.ch_en.value;
+        next_c = field_storage.CH_CMD.ch_soft_reset.value;
         load_next_c = '0;
-        if(decoded_reg_strb.CH_CTRL && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.CH_CTRL.ch_en.value & ~decoded_wr_biten[0:0]) | (decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
+        if(decoded_reg_strb.CH_CMD && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CH_CMD.ch_soft_reset.value & ~decoded_wr_biten[0:0]) | (decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
+            load_next_c = '1;
+        end else begin // singlepulse clears back to 0
+            next_c = '0;
             load_next_c = '1;
         end
-        field_combo.CH_CTRL.ch_en.next = next_c;
-        field_combo.CH_CTRL.ch_en.load_next = load_next_c;
+        field_combo.CH_CMD.ch_soft_reset.next = next_c;
+        field_combo.CH_CMD.ch_soft_reset.load_next = load_next_c;
     end
     always_ff @(posedge clk or negedge arst_n) begin
         if(~arst_n) begin
-            field_storage.CH_CTRL.ch_en.value <= 1'h1;
+            field_storage.CH_CMD.ch_soft_reset.value <= 1'h0;
         end else begin
-            if(field_combo.CH_CTRL.ch_en.load_next) begin
-                field_storage.CH_CTRL.ch_en.value <= field_combo.CH_CTRL.ch_en.next;
+            if(field_combo.CH_CMD.ch_soft_reset.load_next) begin
+                field_storage.CH_CMD.ch_soft_reset.value <= field_combo.CH_CMD.ch_soft_reset.next;
             end
         end
     end
-    assign hwif_out.CH_CTRL.ch_en.value = field_storage.CH_CTRL.ch_en.value;
+    assign hwif_out.CH_CMD.ch_soft_reset.value = field_storage.CH_CMD.ch_soft_reset.value;
+    // Field: rx_channel_regs.CH_CMD.flush_ch_dict
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CH_CMD.flush_ch_dict.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CH_CMD && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CH_CMD.flush_ch_dict.value & ~decoded_wr_biten[1:1]) | (decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
+            load_next_c = '1;
+        end else begin // singlepulse clears back to 0
+            next_c = '0;
+            load_next_c = '1;
+        end
+        field_combo.CH_CMD.flush_ch_dict.next = next_c;
+        field_combo.CH_CMD.flush_ch_dict.load_next = load_next_c;
+    end
+    always_ff @(posedge clk or negedge arst_n) begin
+        if(~arst_n) begin
+            field_storage.CH_CMD.flush_ch_dict.value <= 1'h0;
+        end else begin
+            if(field_combo.CH_CMD.flush_ch_dict.load_next) begin
+                field_storage.CH_CMD.flush_ch_dict.value <= field_combo.CH_CMD.flush_ch_dict.next;
+            end
+        end
+    end
+    assign hwif_out.CH_CMD.flush_ch_dict.value = field_storage.CH_CMD.flush_ch_dict.value;
+    // Field: rx_channel_regs.CH_CMD.clr_ch_counters
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CH_CMD.clr_ch_counters.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CH_CMD && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CH_CMD.clr_ch_counters.value & ~decoded_wr_biten[2:2]) | (decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
+            load_next_c = '1;
+        end else begin // singlepulse clears back to 0
+            next_c = '0;
+            load_next_c = '1;
+        end
+        field_combo.CH_CMD.clr_ch_counters.next = next_c;
+        field_combo.CH_CMD.clr_ch_counters.load_next = load_next_c;
+    end
+    always_ff @(posedge clk or negedge arst_n) begin
+        if(~arst_n) begin
+            field_storage.CH_CMD.clr_ch_counters.value <= 1'h0;
+        end else begin
+            if(field_combo.CH_CMD.clr_ch_counters.load_next) begin
+                field_storage.CH_CMD.clr_ch_counters.value <= field_combo.CH_CMD.clr_ch_counters.next;
+            end
+        end
+    end
+    assign hwif_out.CH_CMD.clr_ch_counters.value = field_storage.CH_CMD.clr_ch_counters.value;
+    // Field: rx_channel_regs.CH_INT_ENABLE.crc_err_en
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CH_INT_ENABLE.crc_err_en.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CH_INT_ENABLE && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CH_INT_ENABLE.crc_err_en.value & ~decoded_wr_biten[0:0]) | (decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
+            load_next_c = '1;
+        end
+        field_combo.CH_INT_ENABLE.crc_err_en.next = next_c;
+        field_combo.CH_INT_ENABLE.crc_err_en.load_next = load_next_c;
+    end
+    always_ff @(posedge clk or negedge arst_n) begin
+        if(~arst_n) begin
+            field_storage.CH_INT_ENABLE.crc_err_en.value <= 1'h0;
+        end else begin
+            if(field_combo.CH_INT_ENABLE.crc_err_en.load_next) begin
+                field_storage.CH_INT_ENABLE.crc_err_en.value <= field_combo.CH_INT_ENABLE.crc_err_en.next;
+            end
+        end
+    end
+    assign hwif_out.CH_INT_ENABLE.crc_err_en.value = field_storage.CH_INT_ENABLE.crc_err_en.value;
     // Field: rx_channel_regs.CH_INT_ENABLE.key_oor_en
     always_comb begin
         automatic logic [0:0] next_c;
@@ -255,29 +369,78 @@ module rx_channel_regs_core (
         end
     end
     assign hwif_out.CH_INT_ENABLE.key_oor_en.value = field_storage.CH_INT_ENABLE.key_oor_en.value;
-    // Field: rx_channel_regs.CH_INT_ENABLE.fifo_ovf_en
+    // Field: rx_channel_regs.CH_INT_ENABLE.invalid_key_en
     always_comb begin
         automatic logic [0:0] next_c;
         automatic logic load_next_c;
-        next_c = field_storage.CH_INT_ENABLE.fifo_ovf_en.value;
+        next_c = field_storage.CH_INT_ENABLE.invalid_key_en.value;
         load_next_c = '0;
         if(decoded_reg_strb.CH_INT_ENABLE && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.CH_INT_ENABLE.fifo_ovf_en.value & ~decoded_wr_biten[3:3]) | (decoded_wr_data[3:3] & decoded_wr_biten[3:3]);
+            next_c = (field_storage.CH_INT_ENABLE.invalid_key_en.value & ~decoded_wr_biten[2:2]) | (decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
             load_next_c = '1;
         end
-        field_combo.CH_INT_ENABLE.fifo_ovf_en.next = next_c;
-        field_combo.CH_INT_ENABLE.fifo_ovf_en.load_next = load_next_c;
+        field_combo.CH_INT_ENABLE.invalid_key_en.next = next_c;
+        field_combo.CH_INT_ENABLE.invalid_key_en.load_next = load_next_c;
     end
     always_ff @(posedge clk or negedge arst_n) begin
         if(~arst_n) begin
-            field_storage.CH_INT_ENABLE.fifo_ovf_en.value <= 1'h0;
+            field_storage.CH_INT_ENABLE.invalid_key_en.value <= 1'h0;
         end else begin
-            if(field_combo.CH_INT_ENABLE.fifo_ovf_en.load_next) begin
-                field_storage.CH_INT_ENABLE.fifo_ovf_en.value <= field_combo.CH_INT_ENABLE.fifo_ovf_en.next;
+            if(field_combo.CH_INT_ENABLE.invalid_key_en.load_next) begin
+                field_storage.CH_INT_ENABLE.invalid_key_en.value <= field_combo.CH_INT_ENABLE.invalid_key_en.next;
             end
         end
     end
-    assign hwif_out.CH_INT_ENABLE.fifo_ovf_en.value = field_storage.CH_INT_ENABLE.fifo_ovf_en.value;
+    assign hwif_out.CH_INT_ENABLE.invalid_key_en.value = field_storage.CH_INT_ENABLE.invalid_key_en.value;
+    // Field: rx_channel_regs.CH_INT_ENABLE.frame_lost_en
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CH_INT_ENABLE.frame_lost_en.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CH_INT_ENABLE && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CH_INT_ENABLE.frame_lost_en.value & ~decoded_wr_biten[3:3]) | (decoded_wr_data[3:3] & decoded_wr_biten[3:3]);
+            load_next_c = '1;
+        end
+        field_combo.CH_INT_ENABLE.frame_lost_en.next = next_c;
+        field_combo.CH_INT_ENABLE.frame_lost_en.load_next = load_next_c;
+    end
+    always_ff @(posedge clk or negedge arst_n) begin
+        if(~arst_n) begin
+            field_storage.CH_INT_ENABLE.frame_lost_en.value <= 1'h0;
+        end else begin
+            if(field_combo.CH_INT_ENABLE.frame_lost_en.load_next) begin
+                field_storage.CH_INT_ENABLE.frame_lost_en.value <= field_combo.CH_INT_ENABLE.frame_lost_en.next;
+            end
+        end
+    end
+    assign hwif_out.CH_INT_ENABLE.frame_lost_en.value = field_storage.CH_INT_ENABLE.frame_lost_en.value;
+    // Field: rx_channel_regs.CH_INT_STATUS.crc_err_stat
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CH_INT_STATUS.crc_err_stat.value;
+        load_next_c = '0;
+        if(hwif_in.CH_INT_STATUS.crc_err_stat.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.CH_INT_STATUS && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.CH_INT_STATUS.crc_err_stat.value & ~(decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
+            load_next_c = '1;
+        end
+        field_combo.CH_INT_STATUS.crc_err_stat.next = next_c;
+        field_combo.CH_INT_STATUS.crc_err_stat.load_next = load_next_c;
+    end
+    always_ff @(posedge clk or negedge arst_n) begin
+        if(~arst_n) begin
+            field_storage.CH_INT_STATUS.crc_err_stat.value <= 1'h0;
+        end else begin
+            if(field_combo.CH_INT_STATUS.crc_err_stat.load_next) begin
+                field_storage.CH_INT_STATUS.crc_err_stat.value <= field_combo.CH_INT_STATUS.crc_err_stat.next;
+            end
+        end
+    end
+    assign hwif_out.CH_INT_STATUS.crc_err_stat.value = field_storage.CH_INT_STATUS.crc_err_stat.value;
     // Field: rx_channel_regs.CH_INT_STATUS.key_oor_stat
     always_comb begin
         automatic logic [0:0] next_c;
@@ -304,32 +467,58 @@ module rx_channel_regs_core (
         end
     end
     assign hwif_out.CH_INT_STATUS.key_oor_stat.value = field_storage.CH_INT_STATUS.key_oor_stat.value;
-    // Field: rx_channel_regs.CH_INT_STATUS.fifo_ovf_stat
+    // Field: rx_channel_regs.CH_INT_STATUS.invalid_key_stat
     always_comb begin
         automatic logic [0:0] next_c;
         automatic logic load_next_c;
-        next_c = field_storage.CH_INT_STATUS.fifo_ovf_stat.value;
+        next_c = field_storage.CH_INT_STATUS.invalid_key_stat.value;
         load_next_c = '0;
-        if(hwif_in.CH_INT_STATUS.fifo_ovf_stat.hwset) begin // HW Set
+        if(hwif_in.CH_INT_STATUS.invalid_key_stat.hwset) begin // HW Set
             next_c = '1;
             load_next_c = '1;
         end else if(decoded_reg_strb.CH_INT_STATUS && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.CH_INT_STATUS.fifo_ovf_stat.value & ~(decoded_wr_data[3:3] & decoded_wr_biten[3:3]);
+            next_c = field_storage.CH_INT_STATUS.invalid_key_stat.value & ~(decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
             load_next_c = '1;
         end
-        field_combo.CH_INT_STATUS.fifo_ovf_stat.next = next_c;
-        field_combo.CH_INT_STATUS.fifo_ovf_stat.load_next = load_next_c;
+        field_combo.CH_INT_STATUS.invalid_key_stat.next = next_c;
+        field_combo.CH_INT_STATUS.invalid_key_stat.load_next = load_next_c;
     end
     always_ff @(posedge clk or negedge arst_n) begin
         if(~arst_n) begin
-            field_storage.CH_INT_STATUS.fifo_ovf_stat.value <= 1'h0;
+            field_storage.CH_INT_STATUS.invalid_key_stat.value <= 1'h0;
         end else begin
-            if(field_combo.CH_INT_STATUS.fifo_ovf_stat.load_next) begin
-                field_storage.CH_INT_STATUS.fifo_ovf_stat.value <= field_combo.CH_INT_STATUS.fifo_ovf_stat.next;
+            if(field_combo.CH_INT_STATUS.invalid_key_stat.load_next) begin
+                field_storage.CH_INT_STATUS.invalid_key_stat.value <= field_combo.CH_INT_STATUS.invalid_key_stat.next;
             end
         end
     end
-    assign hwif_out.CH_INT_STATUS.fifo_ovf_stat.value = field_storage.CH_INT_STATUS.fifo_ovf_stat.value;
+    assign hwif_out.CH_INT_STATUS.invalid_key_stat.value = field_storage.CH_INT_STATUS.invalid_key_stat.value;
+    // Field: rx_channel_regs.CH_INT_STATUS.frame_lost_stat
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CH_INT_STATUS.frame_lost_stat.value;
+        load_next_c = '0;
+        if(hwif_in.CH_INT_STATUS.frame_lost_stat.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.CH_INT_STATUS && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.CH_INT_STATUS.frame_lost_stat.value & ~(decoded_wr_data[3:3] & decoded_wr_biten[3:3]);
+            load_next_c = '1;
+        end
+        field_combo.CH_INT_STATUS.frame_lost_stat.next = next_c;
+        field_combo.CH_INT_STATUS.frame_lost_stat.load_next = load_next_c;
+    end
+    always_ff @(posedge clk or negedge arst_n) begin
+        if(~arst_n) begin
+            field_storage.CH_INT_STATUS.frame_lost_stat.value <= 1'h0;
+        end else begin
+            if(field_combo.CH_INT_STATUS.frame_lost_stat.load_next) begin
+                field_storage.CH_INT_STATUS.frame_lost_stat.value <= field_combo.CH_INT_STATUS.frame_lost_stat.next;
+            end
+        end
+    end
+    assign hwif_out.CH_INT_STATUS.frame_lost_stat.value = field_storage.CH_INT_STATUS.frame_lost_stat.value;
     // External register: rx_channel_regs.CH_TID_CFG
     assign hwif_out.CH_TID_CFG.req = decoded_reg_strb.CH_TID_CFG;
     assign hwif_out.CH_TID_CFG.req_is_wr = decoded_req_is_wr;
@@ -389,22 +578,24 @@ module rx_channel_regs_core (
     always_comb begin
         automatic logic [31:0] readback_data_var;
         readback_data_var = '0;
-        if(rd_mux_addr == 6'h0) begin
-            readback_data_var[0] = field_storage.CH_CTRL.ch_en.value;
-        end
         if(rd_mux_addr == 6'h4) begin
-            readback_data_var[2] = hwif_in.CH_STATUS.rx_fifo_full.next;
-            readback_data_var[3] = hwif_in.CH_STATUS.key_out_of_range.next;
-            readback_data_var[7:6] = hwif_in.CH_STATUS.ch_fsm_state.next;
-            readback_data_var[8] = hwif_in.CH_STATUS.sync_active.next;
+            readback_data_var[0] = hwif_in.CH_STATUS.fifo_empty.next;
+            readback_data_var[1] = hwif_in.CH_STATUS.fifo_full.next;
+            readback_data_var[3:2] = hwif_in.CH_STATUS.ch_fsm_state.next;
+            readback_data_var[14:8] = hwif_in.CH_STATUS.fifo_level.next;
+            readback_data_var[24:16] = hwif_in.CH_STATUS.valid_entries.next;
         end
         if(rd_mux_addr == 6'h8) begin
+            readback_data_var[0] = field_storage.CH_INT_ENABLE.crc_err_en.value;
             readback_data_var[1] = field_storage.CH_INT_ENABLE.key_oor_en.value;
-            readback_data_var[3] = field_storage.CH_INT_ENABLE.fifo_ovf_en.value;
+            readback_data_var[2] = field_storage.CH_INT_ENABLE.invalid_key_en.value;
+            readback_data_var[3] = field_storage.CH_INT_ENABLE.frame_lost_en.value;
         end
         if(rd_mux_addr == 6'hc) begin
+            readback_data_var[0] = field_storage.CH_INT_STATUS.crc_err_stat.value;
             readback_data_var[1] = field_storage.CH_INT_STATUS.key_oor_stat.value;
-            readback_data_var[3] = field_storage.CH_INT_STATUS.fifo_ovf_stat.value;
+            readback_data_var[2] = field_storage.CH_INT_STATUS.invalid_key_stat.value;
+            readback_data_var[3] = field_storage.CH_INT_STATUS.frame_lost_stat.value;
         end
         if(rd_mux_addr == 6'h10) begin
             readback_data_var = hwif_in.CH_TID_CFG.rd_data;
@@ -413,25 +604,16 @@ module rx_channel_regs_core (
             readback_data_var = hwif_in.CH_MSI_VECTOR.rd_data;
         end
         if(rd_mux_addr == 6'h18) begin
-            readback_data_var[0] = 1'h0;
-            readback_data_var[2:1] = 2'h0;
-            readback_data_var[5:3] = 3'h0;
-        end
-        if(rd_mux_addr == 6'h1c) begin
-            readback_data_var[6:0] = hwif_in.CH_DICT_STATUS.occupied_entries_scaled.next;
-            readback_data_var[7] = hwif_in.CH_DICT_STATUS.dict_full.next;
-        end
-        if(rd_mux_addr == 6'h20) begin
-            readback_data_var[15:0] = 16'h3e8;
-        end
-        if(rd_mux_addr == 6'h24) begin
-            readback_data_var[31:0] = 32'h0;
-        end
-        if(rd_mux_addr == 6'h28) begin
             readback_data_var[31:0] = hwif_in.CNT_CH_DECODED.value.next;
         end
-        if(rd_mux_addr == 6'h2c) begin
-            readback_data_var[31:0] = hwif_in.CNT_CH_DESYNC.value.next;
+        if(rd_mux_addr == 6'h1c) begin
+            readback_data_var[31:0] = hwif_in.CNT_CH_DROPPED.value.next;
+        end
+        if(rd_mux_addr == 6'h20) begin
+            readback_data_var[31:0] = hwif_in.CNT_CH_CRC_ERRORS.value.next;
+        end
+        if(rd_mux_addr == 6'h24) begin
+            readback_data_var[31:0] = hwif_in.CNT_CH_INVALID_KEY.value.next;
         end
         readback_data = readback_data_var;
         readback_done = decoded_req & ~decoded_req_is_wr & ~decoded_req_is_external;

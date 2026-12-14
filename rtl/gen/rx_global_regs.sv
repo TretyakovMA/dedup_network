@@ -67,13 +67,11 @@ module rx_global_regs (
     //--------------------------------------------------------------------------
     typedef struct {
         logic RX_GLOBAL_CTRL;
+        logic RX_GLOBAL_CMD;
         logic RX_GLOBAL_STATUS;
-        logic RX_MSI_ADDR;
-        logic RX_INT_ENABLE;
-        logic RX_INT_STATUS;
         logic RX_ACTIVE_CH_MASK;
-        logic RX_ARBITER_CTRL;
-        logic CNT_TOTAL_DECODED;
+        logic RX_MSI_ADDR;
+        logic CNT_AXIS_OUT;
     } decoded_reg_strb_t;
     decoded_reg_strb_t decoded_reg_strb;
     logic decoded_err;
@@ -90,20 +88,16 @@ module rx_global_regs (
         is_valid_rw = '1; // No valid RW check
         decoded_reg_strb.RX_GLOBAL_CTRL = cpuif_req_masked & (cpuif_addr == 8'h0);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 8'h0);
-        decoded_reg_strb.RX_GLOBAL_STATUS = cpuif_req_masked & (cpuif_addr == 8'h4) & !cpuif_req_is_wr;
+        decoded_reg_strb.RX_GLOBAL_CMD = cpuif_req_masked & (cpuif_addr == 8'h4) & cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 8'h4);
-        decoded_reg_strb.RX_MSI_ADDR = cpuif_req_masked & (cpuif_addr == 8'h8);
+        decoded_reg_strb.RX_GLOBAL_STATUS = cpuif_req_masked & (cpuif_addr == 8'h8) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 8'h8);
-        decoded_reg_strb.RX_INT_ENABLE = cpuif_req_masked & (cpuif_addr == 8'hc);
+        decoded_reg_strb.RX_ACTIVE_CH_MASK = cpuif_req_masked & (cpuif_addr == 8'hc);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 8'hc);
-        decoded_reg_strb.RX_INT_STATUS = cpuif_req_masked & (cpuif_addr == 8'h10);
+        decoded_reg_strb.RX_MSI_ADDR = cpuif_req_masked & (cpuif_addr == 8'h10);
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 8'h10);
-        decoded_reg_strb.RX_ACTIVE_CH_MASK = cpuif_req_masked & (cpuif_addr == 8'h14);
+        decoded_reg_strb.CNT_AXIS_OUT = cpuif_req_masked & (cpuif_addr == 8'h14) & !cpuif_req_is_wr;
         is_valid_addr |= cpuif_req_masked & (cpuif_addr == 8'h14);
-        decoded_reg_strb.RX_ARBITER_CTRL = cpuif_req_masked & (cpuif_addr == 8'h18) & !cpuif_req_is_wr;
-        is_valid_addr |= cpuif_req_masked & (cpuif_addr == 8'h18);
-        decoded_reg_strb.CNT_TOTAL_DECODED = cpuif_req_masked & (cpuif_addr == 8'h1c) & !cpuif_req_is_wr;
-        is_valid_addr |= cpuif_req_masked & (cpuif_addr == 8'h1c);
         decoded_err = ~is_valid_addr & decoded_req;
     end
 
@@ -130,36 +124,26 @@ module rx_global_regs (
         } RX_GLOBAL_CTRL;
         struct {
             struct {
-                logic [31:0] next;
+                logic next;
                 logic load_next;
-            } msi_target_addr;
-        } RX_MSI_ADDR;
-        struct {
+            } global_soft_reset;
             struct {
                 logic next;
                 logic load_next;
-            } any_channel_irq_en;
-            struct {
-                logic next;
-                logic load_next;
-            } arb_error_en;
-        } RX_INT_ENABLE;
-        struct {
-            struct {
-                logic next;
-                logic load_next;
-            } any_channel_irq_stat;
-            struct {
-                logic next;
-                logic load_next;
-            } arb_error_stat;
-        } RX_INT_STATUS;
+            } clr_global_counters;
+        } RX_GLOBAL_CMD;
         struct {
             struct {
                 logic [3:0] next;
                 logic load_next;
             } ch_enable_mask;
         } RX_ACTIVE_CH_MASK;
+        struct {
+            struct {
+                logic [31:0] next;
+                logic load_next;
+            } msi_target_addr;
+        } RX_MSI_ADDR;
     } field_combo_t;
     field_combo_t field_combo;
 
@@ -174,30 +158,22 @@ module rx_global_regs (
         } RX_GLOBAL_CTRL;
         struct {
             struct {
-                logic [31:0] value;
-            } msi_target_addr;
-        } RX_MSI_ADDR;
-        struct {
+                logic value;
+            } global_soft_reset;
             struct {
                 logic value;
-            } any_channel_irq_en;
-            struct {
-                logic value;
-            } arb_error_en;
-        } RX_INT_ENABLE;
-        struct {
-            struct {
-                logic value;
-            } any_channel_irq_stat;
-            struct {
-                logic value;
-            } arb_error_stat;
-        } RX_INT_STATUS;
+            } clr_global_counters;
+        } RX_GLOBAL_CMD;
         struct {
             struct {
                 logic [3:0] value;
             } ch_enable_mask;
         } RX_ACTIVE_CH_MASK;
+        struct {
+            struct {
+                logic [31:0] value;
+            } msi_target_addr;
+        } RX_MSI_ADDR;
     } field_storage_t;
     field_storage_t field_storage;
 
@@ -231,7 +207,7 @@ module rx_global_regs (
         next_c = field_storage.RX_GLOBAL_CTRL.msi_en.value;
         load_next_c = '0;
         if(decoded_reg_strb.RX_GLOBAL_CTRL && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.RX_GLOBAL_CTRL.msi_en.value & ~decoded_wr_biten[3:3]) | (decoded_wr_data[3:3] & decoded_wr_biten[3:3]);
+            next_c = (field_storage.RX_GLOBAL_CTRL.msi_en.value & ~decoded_wr_biten[1:1]) | (decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
             load_next_c = '1;
         end
         field_combo.RX_GLOBAL_CTRL.msi_en.next = next_c;
@@ -247,6 +223,81 @@ module rx_global_regs (
         end
     end
     assign hwif_out.RX_GLOBAL_CTRL.msi_en.value = field_storage.RX_GLOBAL_CTRL.msi_en.value;
+    // Field: rx_global_regs.RX_GLOBAL_CMD.global_soft_reset
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.RX_GLOBAL_CMD.global_soft_reset.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.RX_GLOBAL_CMD && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.RX_GLOBAL_CMD.global_soft_reset.value & ~decoded_wr_biten[0:0]) | (decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
+            load_next_c = '1;
+        end else begin // singlepulse clears back to 0
+            next_c = '0;
+            load_next_c = '1;
+        end
+        field_combo.RX_GLOBAL_CMD.global_soft_reset.next = next_c;
+        field_combo.RX_GLOBAL_CMD.global_soft_reset.load_next = load_next_c;
+    end
+    always_ff @(posedge clk or negedge arst_n) begin
+        if(~arst_n) begin
+            field_storage.RX_GLOBAL_CMD.global_soft_reset.value <= 1'h0;
+        end else begin
+            if(field_combo.RX_GLOBAL_CMD.global_soft_reset.load_next) begin
+                field_storage.RX_GLOBAL_CMD.global_soft_reset.value <= field_combo.RX_GLOBAL_CMD.global_soft_reset.next;
+            end
+        end
+    end
+    assign hwif_out.RX_GLOBAL_CMD.global_soft_reset.value = field_storage.RX_GLOBAL_CMD.global_soft_reset.value;
+    // Field: rx_global_regs.RX_GLOBAL_CMD.clr_global_counters
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.RX_GLOBAL_CMD.clr_global_counters.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.RX_GLOBAL_CMD && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.RX_GLOBAL_CMD.clr_global_counters.value & ~decoded_wr_biten[1:1]) | (decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
+            load_next_c = '1;
+        end else begin // singlepulse clears back to 0
+            next_c = '0;
+            load_next_c = '1;
+        end
+        field_combo.RX_GLOBAL_CMD.clr_global_counters.next = next_c;
+        field_combo.RX_GLOBAL_CMD.clr_global_counters.load_next = load_next_c;
+    end
+    always_ff @(posedge clk or negedge arst_n) begin
+        if(~arst_n) begin
+            field_storage.RX_GLOBAL_CMD.clr_global_counters.value <= 1'h0;
+        end else begin
+            if(field_combo.RX_GLOBAL_CMD.clr_global_counters.load_next) begin
+                field_storage.RX_GLOBAL_CMD.clr_global_counters.value <= field_combo.RX_GLOBAL_CMD.clr_global_counters.next;
+            end
+        end
+    end
+    assign hwif_out.RX_GLOBAL_CMD.clr_global_counters.value = field_storage.RX_GLOBAL_CMD.clr_global_counters.value;
+    // Field: rx_global_regs.RX_ACTIVE_CH_MASK.ch_enable_mask
+    always_comb begin
+        automatic logic [3:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.RX_ACTIVE_CH_MASK.ch_enable_mask.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.RX_ACTIVE_CH_MASK && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.RX_ACTIVE_CH_MASK.ch_enable_mask.value & ~decoded_wr_biten[3:0]) | (decoded_wr_data[3:0] & decoded_wr_biten[3:0]);
+            load_next_c = '1;
+        end
+        field_combo.RX_ACTIVE_CH_MASK.ch_enable_mask.next = next_c;
+        field_combo.RX_ACTIVE_CH_MASK.ch_enable_mask.load_next = load_next_c;
+    end
+    always_ff @(posedge clk or negedge arst_n) begin
+        if(~arst_n) begin
+            field_storage.RX_ACTIVE_CH_MASK.ch_enable_mask.value <= 4'h0;
+        end else begin
+            if(field_combo.RX_ACTIVE_CH_MASK.ch_enable_mask.load_next) begin
+                field_storage.RX_ACTIVE_CH_MASK.ch_enable_mask.value <= field_combo.RX_ACTIVE_CH_MASK.ch_enable_mask.next;
+            end
+        end
+    end
+    assign hwif_out.RX_ACTIVE_CH_MASK.ch_enable_mask.value = field_storage.RX_ACTIVE_CH_MASK.ch_enable_mask.value;
     // Field: rx_global_regs.RX_MSI_ADDR.msi_target_addr
     always_comb begin
         automatic logic [31:0] next_c;
@@ -270,127 +321,6 @@ module rx_global_regs (
         end
     end
     assign hwif_out.RX_MSI_ADDR.msi_target_addr.value = field_storage.RX_MSI_ADDR.msi_target_addr.value;
-    // Field: rx_global_regs.RX_INT_ENABLE.any_channel_irq_en
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.RX_INT_ENABLE.any_channel_irq_en.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.RX_INT_ENABLE && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.RX_INT_ENABLE.any_channel_irq_en.value & ~decoded_wr_biten[0:0]) | (decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
-            load_next_c = '1;
-        end
-        field_combo.RX_INT_ENABLE.any_channel_irq_en.next = next_c;
-        field_combo.RX_INT_ENABLE.any_channel_irq_en.load_next = load_next_c;
-    end
-    always_ff @(posedge clk or negedge arst_n) begin
-        if(~arst_n) begin
-            field_storage.RX_INT_ENABLE.any_channel_irq_en.value <= 1'h0;
-        end else begin
-            if(field_combo.RX_INT_ENABLE.any_channel_irq_en.load_next) begin
-                field_storage.RX_INT_ENABLE.any_channel_irq_en.value <= field_combo.RX_INT_ENABLE.any_channel_irq_en.next;
-            end
-        end
-    end
-    assign hwif_out.RX_INT_ENABLE.any_channel_irq_en.value = field_storage.RX_INT_ENABLE.any_channel_irq_en.value;
-    // Field: rx_global_regs.RX_INT_ENABLE.arb_error_en
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.RX_INT_ENABLE.arb_error_en.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.RX_INT_ENABLE && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.RX_INT_ENABLE.arb_error_en.value & ~decoded_wr_biten[1:1]) | (decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
-            load_next_c = '1;
-        end
-        field_combo.RX_INT_ENABLE.arb_error_en.next = next_c;
-        field_combo.RX_INT_ENABLE.arb_error_en.load_next = load_next_c;
-    end
-    always_ff @(posedge clk or negedge arst_n) begin
-        if(~arst_n) begin
-            field_storage.RX_INT_ENABLE.arb_error_en.value <= 1'h0;
-        end else begin
-            if(field_combo.RX_INT_ENABLE.arb_error_en.load_next) begin
-                field_storage.RX_INT_ENABLE.arb_error_en.value <= field_combo.RX_INT_ENABLE.arb_error_en.next;
-            end
-        end
-    end
-    assign hwif_out.RX_INT_ENABLE.arb_error_en.value = field_storage.RX_INT_ENABLE.arb_error_en.value;
-    // Field: rx_global_regs.RX_INT_STATUS.any_channel_irq_stat
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.RX_INT_STATUS.any_channel_irq_stat.value;
-        load_next_c = '0;
-        if(hwif_in.RX_INT_STATUS.any_channel_irq_stat.hwset) begin // HW Set
-            next_c = '1;
-            load_next_c = '1;
-        end else if(decoded_reg_strb.RX_INT_STATUS && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.RX_INT_STATUS.any_channel_irq_stat.value & ~(decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
-            load_next_c = '1;
-        end
-        field_combo.RX_INT_STATUS.any_channel_irq_stat.next = next_c;
-        field_combo.RX_INT_STATUS.any_channel_irq_stat.load_next = load_next_c;
-    end
-    always_ff @(posedge clk or negedge arst_n) begin
-        if(~arst_n) begin
-            field_storage.RX_INT_STATUS.any_channel_irq_stat.value <= 1'h0;
-        end else begin
-            if(field_combo.RX_INT_STATUS.any_channel_irq_stat.load_next) begin
-                field_storage.RX_INT_STATUS.any_channel_irq_stat.value <= field_combo.RX_INT_STATUS.any_channel_irq_stat.next;
-            end
-        end
-    end
-    assign hwif_out.RX_INT_STATUS.any_channel_irq_stat.value = field_storage.RX_INT_STATUS.any_channel_irq_stat.value;
-    // Field: rx_global_regs.RX_INT_STATUS.arb_error_stat
-    always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.RX_INT_STATUS.arb_error_stat.value;
-        load_next_c = '0;
-        if(hwif_in.RX_INT_STATUS.arb_error_stat.hwset) begin // HW Set
-            next_c = '1;
-            load_next_c = '1;
-        end else if(decoded_reg_strb.RX_INT_STATUS && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.RX_INT_STATUS.arb_error_stat.value & ~(decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
-            load_next_c = '1;
-        end
-        field_combo.RX_INT_STATUS.arb_error_stat.next = next_c;
-        field_combo.RX_INT_STATUS.arb_error_stat.load_next = load_next_c;
-    end
-    always_ff @(posedge clk or negedge arst_n) begin
-        if(~arst_n) begin
-            field_storage.RX_INT_STATUS.arb_error_stat.value <= 1'h0;
-        end else begin
-            if(field_combo.RX_INT_STATUS.arb_error_stat.load_next) begin
-                field_storage.RX_INT_STATUS.arb_error_stat.value <= field_combo.RX_INT_STATUS.arb_error_stat.next;
-            end
-        end
-    end
-    assign hwif_out.RX_INT_STATUS.arb_error_stat.value = field_storage.RX_INT_STATUS.arb_error_stat.value;
-    // Field: rx_global_regs.RX_ACTIVE_CH_MASK.ch_enable_mask
-    always_comb begin
-        automatic logic [3:0] next_c;
-        automatic logic load_next_c;
-        next_c = field_storage.RX_ACTIVE_CH_MASK.ch_enable_mask.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.RX_ACTIVE_CH_MASK && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.RX_ACTIVE_CH_MASK.ch_enable_mask.value & ~decoded_wr_biten[3:0]) | (decoded_wr_data[3:0] & decoded_wr_biten[3:0]);
-            load_next_c = '1;
-        end
-        field_combo.RX_ACTIVE_CH_MASK.ch_enable_mask.next = next_c;
-        field_combo.RX_ACTIVE_CH_MASK.ch_enable_mask.load_next = load_next_c;
-    end
-    always_ff @(posedge clk or negedge arst_n) begin
-        if(~arst_n) begin
-            field_storage.RX_ACTIVE_CH_MASK.ch_enable_mask.value <= 4'hf;
-        end else begin
-            if(field_combo.RX_ACTIVE_CH_MASK.ch_enable_mask.load_next) begin
-                field_storage.RX_ACTIVE_CH_MASK.ch_enable_mask.value <= field_combo.RX_ACTIVE_CH_MASK.ch_enable_mask.next;
-            end
-        end
-    end
-    assign hwif_out.RX_ACTIVE_CH_MASK.ch_enable_mask.value = field_storage.RX_ACTIVE_CH_MASK.ch_enable_mask.value;
 
     //--------------------------------------------------------------------------
     // Write response
@@ -414,32 +344,22 @@ module rx_global_regs (
         readback_data_var = '0;
         if(rd_mux_addr == 8'h0) begin
             readback_data_var[0] = field_storage.RX_GLOBAL_CTRL.rx_en.value;
-            readback_data_var[3] = field_storage.RX_GLOBAL_CTRL.msi_en.value;
-        end
-        if(rd_mux_addr == 8'h4) begin
-            readback_data_var[0] = hwif_in.RX_GLOBAL_STATUS.any_irq_pending.next;
-            readback_data_var[2] = hwif_in.RX_GLOBAL_STATUS.any_fifo_ovf.next;
+            readback_data_var[1] = field_storage.RX_GLOBAL_CTRL.msi_en.value;
         end
         if(rd_mux_addr == 8'h8) begin
-            readback_data_var[31:0] = field_storage.RX_MSI_ADDR.msi_target_addr.value;
+            readback_data_var[3:0] = hwif_in.RX_GLOBAL_STATUS.irq_pending_mask.next;
+            readback_data_var[7:4] = hwif_in.RX_GLOBAL_STATUS.frame_lost_mask.next;
+            readback_data_var[11:8] = hwif_in.RX_GLOBAL_STATUS.crc_err_mask.next;
+            readback_data_var[15:12] = hwif_in.RX_GLOBAL_STATUS.fifo_full_mask.next;
         end
         if(rd_mux_addr == 8'hc) begin
-            readback_data_var[0] = field_storage.RX_INT_ENABLE.any_channel_irq_en.value;
-            readback_data_var[1] = field_storage.RX_INT_ENABLE.arb_error_en.value;
-        end
-        if(rd_mux_addr == 8'h10) begin
-            readback_data_var[0] = field_storage.RX_INT_STATUS.any_channel_irq_stat.value;
-            readback_data_var[1] = field_storage.RX_INT_STATUS.arb_error_stat.value;
-        end
-        if(rd_mux_addr == 8'h14) begin
             readback_data_var[3:0] = field_storage.RX_ACTIVE_CH_MASK.ch_enable_mask.value;
         end
-        if(rd_mux_addr == 8'h18) begin
-            readback_data_var[1:0] = 2'h0;
-            readback_data_var[5:2] = 4'h1;
+        if(rd_mux_addr == 8'h10) begin
+            readback_data_var[31:0] = field_storage.RX_MSI_ADDR.msi_target_addr.value;
         end
-        if(rd_mux_addr == 8'h1c) begin
-            readback_data_var[31:0] = hwif_in.CNT_TOTAL_DECODED.value.next;
+        if(rd_mux_addr == 8'h14) begin
+            readback_data_var[31:0] = hwif_in.CNT_AXIS_OUT.value.next;
         end
         readback_data = readback_data_var;
         readback_done = decoded_req & ~decoded_req_is_wr;

@@ -19,22 +19,26 @@ module tdl_rx_channel_regs #(
     output logic        s_cpuif_wr_ack,
     output logic        s_cpuif_wr_err,
 
-    input  logic        rx_fifo_full,
-    input  logic        key_out_of_range,
+    input  logic        bit_arrival,
+    input  logic        fifo_empty,
+    input  logic        fifo_full,
     input  logic [1:0]  ch_fsm_state,
-    input  logic        sync_active,
+    input  logic [6:0]  fifo_level,
+    input  logic [8:0]  valid_entries,
+    input  logic        crc_err_event,
     input  logic        key_oor_event,
-    input  logic        fifo_ovf_event,
-    input  logic [6:0]  occupied_entries_scaled,
-    input  logic        dict_full,
+    input  logic        invalid_key_event,
+    input  logic        frame_lost_event,
     input  logic [31:0] cnt_ch_decoded,
-    input  logic [31:0] cnt_ch_desync,
+    input  logic [31:0] cnt_ch_dropped,
+    input  logic [31:0] cnt_ch_crc_errors,
+    input  logic [31:0] cnt_ch_invalid_key,
 
-    output logic        ch_en,
-    output logic        key_oor_en,
-    output logic        fifo_ovf_en,
-    output logic        key_oor_stat,
-    output logic        fifo_ovf_stat,
+    output logic        ch_soft_reset,
+    output logic        flush_ch_dict,
+    output logic        clr_ch_counters,
+    output logic [3:0]  ch_int_enable,
+    output logic [3:0]  ch_int_status,
     output logic [7:0]  tid,
     output logic [31:0] msi_vector
 );
@@ -45,12 +49,28 @@ module tdl_rx_channel_regs #(
     logic msi_vector_write;
     logic [7:0] tid_write_mask;
     logic [31:0] msi_vector_write_mask;
+    logic core_wr_err;
+    logic cmd_addr, cmd_write, reject_cmd;
+    logic [2:0] cmd;
 
-    assign ch_en        = hwif_out.CH_CTRL.ch_en.value;
-    assign key_oor_en   = hwif_out.CH_INT_ENABLE.key_oor_en.value;
-    assign fifo_ovf_en  = hwif_out.CH_INT_ENABLE.fifo_ovf_en.value;
-    assign key_oor_stat = hwif_out.CH_INT_STATUS.key_oor_stat.value;
-    assign fifo_ovf_stat = hwif_out.CH_INT_STATUS.fifo_ovf_stat.value;
+    // Команда действует на фронте приёма записи вместе со снимком входного состояния.
+    assign cmd_addr = (s_cpuif_addr == 6'h00);
+    assign cmd_write = rst_n && s_cpuif_req && s_cpuif_req_is_wr && !s_cpuif_req_stall_wr && cmd_addr;
+    assign cmd = cmd_write ? (s_cpuif_wr_data[2:0] & s_cpuif_wr_biten[2:0]) : '0;
+    assign reject_cmd = cmd[1] && !cmd[0] && ((ch_fsm_state != 2'b00) || bit_arrival);
+    assign ch_soft_reset   = cmd[0];
+    assign flush_ch_dict   = cmd[1] && !cmd[0] && !reject_cmd;
+    assign clr_ch_counters = cmd[2] && !reject_cmd;
+    assign s_cpuif_wr_err  = core_wr_err || reject_cmd;
+
+    assign ch_int_enable = {hwif_out.CH_INT_ENABLE.frame_lost_en.value,
+                            hwif_out.CH_INT_ENABLE.invalid_key_en.value,
+                            hwif_out.CH_INT_ENABLE.key_oor_en.value,
+                            hwif_out.CH_INT_ENABLE.crc_err_en.value};
+    assign ch_int_status = {hwif_out.CH_INT_STATUS.frame_lost_stat.value,
+                            hwif_out.CH_INT_STATUS.invalid_key_stat.value,
+                            hwif_out.CH_INT_STATUS.key_oor_stat.value,
+                            hwif_out.CH_INT_STATUS.crc_err_stat.value};
 
     assign tid_write = hwif_out.CH_TID_CFG.req && hwif_out.CH_TID_CFG.req_is_wr;
     assign msi_vector_write = hwif_out.CH_MSI_VECTOR.req && hwif_out.CH_MSI_VECTOR.req_is_wr;
@@ -66,16 +86,19 @@ module tdl_rx_channel_regs #(
         hwif_in.CH_MSI_VECTOR.rd_data.msi_data_payload = msi_vector;
         hwif_in.CH_MSI_VECTOR.wr_ack = msi_vector_write;
 
-        hwif_in.CH_STATUS.rx_fifo_full.next = rx_fifo_full;
-        hwif_in.CH_STATUS.key_out_of_range.next = key_out_of_range;
+        hwif_in.CH_STATUS.fifo_empty.next = fifo_empty;
+        hwif_in.CH_STATUS.fifo_full.next = fifo_full;
         hwif_in.CH_STATUS.ch_fsm_state.next = ch_fsm_state;
-        hwif_in.CH_STATUS.sync_active.next = sync_active;
+        hwif_in.CH_STATUS.fifo_level.next = fifo_level;
+        hwif_in.CH_STATUS.valid_entries.next = valid_entries;
+        hwif_in.CH_INT_STATUS.crc_err_stat.hwset = crc_err_event;
         hwif_in.CH_INT_STATUS.key_oor_stat.hwset = key_oor_event;
-        hwif_in.CH_INT_STATUS.fifo_ovf_stat.hwset = fifo_ovf_event;
-        hwif_in.CH_DICT_STATUS.occupied_entries_scaled.next = occupied_entries_scaled;
-        hwif_in.CH_DICT_STATUS.dict_full.next = dict_full;
+        hwif_in.CH_INT_STATUS.invalid_key_stat.hwset = invalid_key_event;
+        hwif_in.CH_INT_STATUS.frame_lost_stat.hwset = frame_lost_event;
         hwif_in.CNT_CH_DECODED.value.next = cnt_ch_decoded;
-        hwif_in.CNT_CH_DESYNC.value.next = cnt_ch_desync;
+        hwif_in.CNT_CH_DROPPED.value.next = cnt_ch_dropped;
+        hwif_in.CNT_CH_CRC_ERRORS.value.next = cnt_ch_crc_errors;
+        hwif_in.CNT_CH_INVALID_KEY.value.next = cnt_ch_invalid_key;
     end
 
     always_ff @(posedge clk or negedge rst_n) begin
@@ -97,18 +120,18 @@ module tdl_rx_channel_regs #(
     rx_channel_regs_core u_regs (
         .clk,
         .arst_n (rst_n),
-        .s_cpuif_req,
+        .s_cpuif_req (rst_n && s_cpuif_req),
         .s_cpuif_req_is_wr,
         .s_cpuif_addr,
         .s_cpuif_wr_data,
-        .s_cpuif_wr_biten,
+        .s_cpuif_wr_biten (cmd_addr ? 32'b0 : s_cpuif_wr_biten),
         .s_cpuif_req_stall_wr,
         .s_cpuif_req_stall_rd,
         .s_cpuif_rd_ack,
         .s_cpuif_rd_err,
         .s_cpuif_rd_data,
         .s_cpuif_wr_ack,
-        .s_cpuif_wr_err,
+        .s_cpuif_wr_err (core_wr_err),
         .hwif_in,
         .hwif_out
     );

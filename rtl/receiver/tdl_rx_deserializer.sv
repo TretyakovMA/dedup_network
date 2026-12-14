@@ -1,102 +1,126 @@
 `ifndef TDL_RX_DESERIALIZER
 `define TDL_RX_DESERIALIZER
-// Собирает кадры RAW, KEY и SYNC из однобитного SDR-потока.
-module tdl_rx_deserializer (
-    input  logic        clk,
-    input  logic        rst_n,
-    input  logic        channel_en,
-    input  logic        sdr_clk,
-    input  logic        sdr_data,
-    output logic        sdr_ready,
-
-    output logic        frame_valid,
-    input  logic        frame_ready,
-    output logic [1:0]  frame_type,
-    output logic [7:0]  frame_key,
-    output logic [31:0] frame_data,
-    output logic        frame_busy
-);
-
+// Собирает кадр SDR из очереди битов и выдаёт проверенный дескриптор.
+module tdl_rx_deserializer
     import tdl_tx_pkg::*;
+(
+    input  logic                    clk,
+    input  logic                    rst_n,
+    input  logic                    ch_soft_reset,
+    input  logic                    bit_valid,
+    input  logic                    bit_data,
+    output logic                    bit_ready,
+    output logic                    frame_lost_next,
 
-    logic       sdr_clk_q;
-    logic       sdr_rise;
-    logic [2:0] bit_count_q;
-    logic [6:0] byte_shift_q;
-    logic [7:0] received_byte;
-    // Ноль означает, что очередной байт будет заголовком.
-    logic [2:0] payload_left_q;
+    output logic                    frame_valid,
+    input  logic                    frame_ready,
+    output frame_t                  frame_type,
+    output logic [KEY_WIDTH-1:0]    frame_key,
+    output logic [SAMPLE_WIDTH-1:0] frame_data,
 
-    assign sdr_ready     = rst_n && channel_en && !frame_valid;
-    assign sdr_rise      = sdr_clk && !sdr_clk_q;
-    assign received_byte = {byte_shift_q, sdr_data};
-    assign frame_busy    = frame_valid || (bit_count_q != 3'd0) || (payload_left_q != 3'd0);
+    output logic [1:0]              ch_fsm_state,
+    output logic                    crc_err_event,
+    output logic                    frame_lost_event,
+    output logic                    dict_invalidate
+);
+    logic active, step, holding_q, lost_q;
+    logic [4:0] bit_pos_q;
+    logic [30:0] shift_q;
+    logic [31:0] assembled;
+    logic short_q, raw_q;
+    logic bad_prefix, bad_raw_header, bad_header, suspect_raw;
+    logic crc_valid, crc_ok;
 
-    always_ff @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            sdr_clk_q      <= 1'b0;
-            bit_count_q    <= 3'd0;
-            byte_shift_q   <= 7'd0;
-            payload_left_q <= 3'd0;
-            frame_valid    <= 1'b0;
-            frame_type     <= FRAME_RAW;
-            frame_key      <= 8'd0;
-            frame_data     <= 32'd0;
-        end
-        else begin
-            sdr_clk_q <= sdr_clk;
+    assign active      = rst_n && !ch_soft_reset;
+    assign bit_ready   = active && !lost_q && !holding_q;
+    assign step        = bit_valid && bit_ready;
+    assign frame_valid = active && holding_q;
+    assign assembled   = {shift_q, bit_data};
 
-            if (frame_valid && frame_ready) begin
-                frame_valid <= 1'b0;
+    assign bad_prefix     = (bit_pos_q == 5'd1) && (assembled[1:0] == 2'b10);
+    assign bad_raw_header = raw_q && (bit_pos_q >= 5'd2) && (bit_pos_q <= 5'd10) && bit_data;
+    assign bad_header     = step && (bad_prefix || bad_raw_header);
+
+    tdl_rx_crc u_crc (
+        .clk,
+        .rst_n,
+        .clear (ch_soft_reset || bad_header),
+        .step,
+        .bit_pos (bit_pos_q),
+        .data_bit(bit_data),
+        .crc_valid,
+        .crc_ok
+    );
+
+    assign crc_err_event    = crc_valid && !crc_ok;
+    assign suspect_raw      = crc_err_event && short_q && (assembled[15:5] == 11'b11000000000);
+    assign frame_lost_event = bad_header || suspect_raw;
+    assign frame_lost_next  = active && (lost_q || frame_lost_event);
+    assign dict_invalidate  = frame_lost_event || (crc_err_event && !short_q);
+
+    always_comb begin
+        ch_fsm_state = 2'b00;
+        if (rst_n) begin
+            if (lost_q) begin
+                ch_fsm_state = 2'b11;
             end
-
-            // sdr_ready запрещает будущий подъём. Уже сформированный подъём захватываем.
-            if (sdr_rise && !frame_valid) begin
-                byte_shift_q <= received_byte[6:0];
-                bit_count_q  <= bit_count_q + 3'd1;
-
-                if (bit_count_q == 3'd7) begin
-                    if (payload_left_q == 3'd0) begin
-                        case (received_byte)
-                            8'hA1: begin
-                                frame_type     <= FRAME_RAW;
-                                frame_key      <= 8'd0;
-                                payload_left_q <= 3'd4;
-                            end
-                            8'hB2: begin
-                                frame_type     <= FRAME_KEY;
-                                frame_data     <= 32'd0;
-                                payload_left_q <= 3'd1;
-                            end
-                            8'hC3: begin
-                                frame_type     <= FRAME_SYNC;
-                                payload_left_q <= 3'd5;
-                            end
-                            default: begin
-`ifndef SYNTHESIS
-                                $error("tdl_rx_deserializer received unknown header 0x%02h", received_byte);
-`endif
-                            end
-                        endcase
-                    end
-                    else begin
-                        // Ключ занимает весь KEY или первый из пяти байтов полезной нагрузки SYNC.
-                        if ((frame_type == FRAME_KEY) || (payload_left_q == 3'd5)) begin
-                            frame_key <= received_byte;
-                        end
-                        else begin
-                            frame_data <= {frame_data[23:0], received_byte};
-                        end
-
-                        payload_left_q <= payload_left_q - 3'd1;
-                        if (payload_left_q == 3'd1) begin
-                            frame_valid <= 1'b1;
-                        end
-                    end
-                end
+            else if (holding_q || bit_valid || (bit_pos_q != '0)) begin
+                ch_fsm_state = 2'b01;
             end
         end
     end
 
+    // CRC и разбор используют значения до фронта, включая текущий бит из FIFO.
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            bit_pos_q  <= '0;
+            shift_q    <= '0;
+            short_q    <= 1'b0;
+            raw_q      <= 1'b0;
+            lost_q     <= 1'b0;
+            holding_q  <= 1'b0;
+            frame_type <= FRAME_RAW;
+            frame_key  <= '0;
+            frame_data <= '0;
+        end
+        else if (ch_soft_reset) begin
+            bit_pos_q  <= '0;
+            shift_q    <= '0;
+            short_q    <= 1'b0;
+            raw_q      <= 1'b0;
+            lost_q     <= 1'b0;
+            holding_q  <= 1'b0;
+            frame_type <= FRAME_RAW;
+            frame_key  <= '0;
+            frame_data <= '0;
+        end
+        else begin
+            if (frame_valid && frame_ready) begin
+                holding_q <= 1'b0;
+            end
+            if (frame_lost_event) begin
+                lost_q <= 1'b1;
+            end
+            if (step) begin
+                if (bad_header || crc_valid) begin
+                    bit_pos_q <= '0;
+                end
+                else begin
+                    shift_q   <= assembled[30:0];
+                    bit_pos_q <= bit_pos_q + 1'b1;
+                    if (bit_pos_q == 5'd1) begin
+                        short_q <= (assembled[1:0] == 2'b11);
+                        raw_q   <= (assembled[1:0] == 2'b01);
+                    end
+                end
+                if (crc_valid && crc_ok) begin
+                    holding_q  <= 1'b1;
+                    frame_type <= short_q ? FRAME_KEY : frame_t'(assembled[31:29]);
+                    frame_data <= short_q ? '0 : assembled[20:8];
+                    frame_key  <= short_q ? assembled[13:6] : (raw_q ? '0 : assembled[28:21]);
+                end
+            end
+        end
+    end
 endmodule
 `endif

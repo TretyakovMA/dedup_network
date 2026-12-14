@@ -5,43 +5,58 @@ package rx_channel_regs_core_pkg;
 
     localparam RX_CHANNEL_REGS_CORE_DATA_WIDTH = 32;
     localparam RX_CHANNEL_REGS_CORE_MIN_ADDR_WIDTH = 6;
-    localparam RX_CHANNEL_REGS_CORE_SIZE = 'h30;
+    localparam RX_CHANNEL_REGS_CORE_SIZE = 'h28;
     localparam CH_INDEX = 'h0;
 
     typedef struct {
         logic next;
-    } rx_channel_regs__CH_STATUS__rx_fifo_full__in_t;
+    } rx_channel_regs__CH_STATUS__fifo_empty__in_t;
 
     typedef struct {
         logic next;
-    } rx_channel_regs__CH_STATUS__key_out_of_range__in_t;
+    } rx_channel_regs__CH_STATUS__fifo_full__in_t;
 
     typedef struct {
         logic [1:0] next;
     } rx_channel_regs__CH_STATUS__ch_fsm_state__in_t;
 
     typedef struct {
-        logic next;
-    } rx_channel_regs__CH_STATUS__sync_active__in_t;
+        logic [6:0] next;
+    } rx_channel_regs__CH_STATUS__fifo_level__in_t;
 
     typedef struct {
-        rx_channel_regs__CH_STATUS__rx_fifo_full__in_t rx_fifo_full;
-        rx_channel_regs__CH_STATUS__key_out_of_range__in_t key_out_of_range;
+        logic [8:0] next;
+    } rx_channel_regs__CH_STATUS__valid_entries__in_t;
+
+    typedef struct {
+        rx_channel_regs__CH_STATUS__fifo_empty__in_t fifo_empty;
+        rx_channel_regs__CH_STATUS__fifo_full__in_t fifo_full;
         rx_channel_regs__CH_STATUS__ch_fsm_state__in_t ch_fsm_state;
-        rx_channel_regs__CH_STATUS__sync_active__in_t sync_active;
+        rx_channel_regs__CH_STATUS__fifo_level__in_t fifo_level;
+        rx_channel_regs__CH_STATUS__valid_entries__in_t valid_entries;
     } rx_channel_regs__CH_STATUS__in_t;
 
     typedef struct {
         logic hwset;
-    } rx_channel_regs__irq_status_t_desc_81ea7d32__in_t;
+    } rx_channel_regs__irq_status_t_desc_6cf12466__in_t;
 
     typedef struct {
         logic hwset;
-    } rx_channel_regs__irq_status_t_desc_562b29c9__in_t;
+    } rx_channel_regs__irq_status_t_desc_7d4e1e98__in_t;
 
     typedef struct {
-        rx_channel_regs__irq_status_t_desc_81ea7d32__in_t key_oor_stat;
-        rx_channel_regs__irq_status_t_desc_562b29c9__in_t fifo_ovf_stat;
+        logic hwset;
+    } rx_channel_regs__irq_status_t_desc_07874ae4__in_t;
+
+    typedef struct {
+        logic hwset;
+    } rx_channel_regs__irq_status_t_desc_9f1bcd97__in_t;
+
+    typedef struct {
+        rx_channel_regs__irq_status_t_desc_6cf12466__in_t crc_err_stat;
+        rx_channel_regs__irq_status_t_desc_7d4e1e98__in_t key_oor_stat;
+        rx_channel_regs__irq_status_t_desc_07874ae4__in_t invalid_key_stat;
+        rx_channel_regs__irq_status_t_desc_9f1bcd97__in_t frame_lost_stat;
     } rx_channel_regs__CH_INT_STATUS__in_t;
 
     typedef struct packed {
@@ -66,76 +81,110 @@ package rx_channel_regs_core_pkg;
     } rx_channel_regs__CH_MSI_VECTOR__external__in_t;
 
     typedef struct {
-        logic [6:0] next;
-    } rx_channel_regs__CH_DICT_STATUS__occupied_entries_scaled__in_t;
-
-    typedef struct {
-        logic next;
-    } rx_channel_regs__CH_DICT_STATUS__dict_full__in_t;
-
-    typedef struct {
-        rx_channel_regs__CH_DICT_STATUS__occupied_entries_scaled__in_t occupied_entries_scaled;
-        rx_channel_regs__CH_DICT_STATUS__dict_full__in_t dict_full;
-    } rx_channel_regs__CH_DICT_STATUS__in_t;
-
-    typedef struct {
         logic [31:0] next;
-    } rx_channel_regs__CNT_CH_DECODED__value__in_t;
+    } rx_channel_regs__count_t_desc_ad2548f8_w32__in_t;
 
     typedef struct {
-        rx_channel_regs__CNT_CH_DECODED__value__in_t value;
+        rx_channel_regs__count_t_desc_ad2548f8_w32__in_t value;
     } rx_channel_regs__CNT_CH_DECODED__in_t;
 
     typedef struct {
         logic [31:0] next;
-    } rx_channel_regs__CNT_CH_DESYNC__value__in_t;
+    } rx_channel_regs__count_t_desc_22bc0b49_w32__in_t;
 
     typedef struct {
-        rx_channel_regs__CNT_CH_DESYNC__value__in_t value;
-    } rx_channel_regs__CNT_CH_DESYNC__in_t;
+        rx_channel_regs__count_t_desc_22bc0b49_w32__in_t value;
+    } rx_channel_regs__CNT_CH_DROPPED__in_t;
+
+    typedef struct {
+        logic [31:0] next;
+    } rx_channel_regs__count_t_desc_f0b3d834_w32__in_t;
+
+    typedef struct {
+        rx_channel_regs__count_t_desc_f0b3d834_w32__in_t value;
+    } rx_channel_regs__CNT_CH_CRC_ERRORS__in_t;
+
+    typedef struct {
+        logic [31:0] next;
+    } rx_channel_regs__count_t_desc_12eaf911_w32__in_t;
+
+    typedef struct {
+        rx_channel_regs__count_t_desc_12eaf911_w32__in_t value;
+    } rx_channel_regs__CNT_CH_INVALID_KEY__in_t;
 
     typedef struct {
         rx_channel_regs__CH_STATUS__in_t CH_STATUS;
         rx_channel_regs__CH_INT_STATUS__in_t CH_INT_STATUS;
         rx_channel_regs__CH_TID_CFG__external__in_t CH_TID_CFG;
         rx_channel_regs__CH_MSI_VECTOR__external__in_t CH_MSI_VECTOR;
-        rx_channel_regs__CH_DICT_STATUS__in_t CH_DICT_STATUS;
         rx_channel_regs__CNT_CH_DECODED__in_t CNT_CH_DECODED;
-        rx_channel_regs__CNT_CH_DESYNC__in_t CNT_CH_DESYNC;
+        rx_channel_regs__CNT_CH_DROPPED__in_t CNT_CH_DROPPED;
+        rx_channel_regs__CNT_CH_CRC_ERRORS__in_t CNT_CH_CRC_ERRORS;
+        rx_channel_regs__CNT_CH_INVALID_KEY__in_t CNT_CH_INVALID_KEY;
     } rx_channel_regs__in_t;
 
     typedef struct {
         logic value;
-    } rx_channel_regs__CH_CTRL__ch_en__out_t;
-
-    typedef struct {
-        rx_channel_regs__CH_CTRL__ch_en__out_t ch_en;
-    } rx_channel_regs__CH_CTRL__out_t;
+    } rx_channel_regs__command_t_desc_449116fb__out_t;
 
     typedef struct {
         logic value;
-    } rx_channel_regs__CH_INT_ENABLE__key_oor_en__out_t;
+    } rx_channel_regs__command_t_desc_447f7b1f__out_t;
 
     typedef struct {
         logic value;
-    } rx_channel_regs__CH_INT_ENABLE__fifo_ovf_en__out_t;
+    } rx_channel_regs__command_t_desc_a6e8a06f__out_t;
 
     typedef struct {
-        rx_channel_regs__CH_INT_ENABLE__key_oor_en__out_t key_oor_en;
-        rx_channel_regs__CH_INT_ENABLE__fifo_ovf_en__out_t fifo_ovf_en;
+        rx_channel_regs__command_t_desc_449116fb__out_t ch_soft_reset;
+        rx_channel_regs__command_t_desc_447f7b1f__out_t flush_ch_dict;
+        rx_channel_regs__command_t_desc_a6e8a06f__out_t clr_ch_counters;
+    } rx_channel_regs__CH_CMD__out_t;
+
+    typedef struct {
+        logic value;
+    } rx_channel_regs__irq_enable_t_desc_28396368__out_t;
+
+    typedef struct {
+        logic value;
+    } rx_channel_regs__irq_enable_t_desc_dd1fb5ef__out_t;
+
+    typedef struct {
+        logic value;
+    } rx_channel_regs__irq_enable_t_desc_3a64ebe8__out_t;
+
+    typedef struct {
+        logic value;
+    } rx_channel_regs__irq_enable_t_desc_4b70b8b4__out_t;
+
+    typedef struct {
+        rx_channel_regs__irq_enable_t_desc_28396368__out_t crc_err_en;
+        rx_channel_regs__irq_enable_t_desc_dd1fb5ef__out_t key_oor_en;
+        rx_channel_regs__irq_enable_t_desc_3a64ebe8__out_t invalid_key_en;
+        rx_channel_regs__irq_enable_t_desc_4b70b8b4__out_t frame_lost_en;
     } rx_channel_regs__CH_INT_ENABLE__out_t;
 
     typedef struct {
         logic value;
-    } rx_channel_regs__irq_status_t_desc_81ea7d32__out_t;
+    } rx_channel_regs__irq_status_t_desc_6cf12466__out_t;
 
     typedef struct {
         logic value;
-    } rx_channel_regs__irq_status_t_desc_562b29c9__out_t;
+    } rx_channel_regs__irq_status_t_desc_7d4e1e98__out_t;
 
     typedef struct {
-        rx_channel_regs__irq_status_t_desc_81ea7d32__out_t key_oor_stat;
-        rx_channel_regs__irq_status_t_desc_562b29c9__out_t fifo_ovf_stat;
+        logic value;
+    } rx_channel_regs__irq_status_t_desc_07874ae4__out_t;
+
+    typedef struct {
+        logic value;
+    } rx_channel_regs__irq_status_t_desc_9f1bcd97__out_t;
+
+    typedef struct {
+        rx_channel_regs__irq_status_t_desc_6cf12466__out_t crc_err_stat;
+        rx_channel_regs__irq_status_t_desc_7d4e1e98__out_t key_oor_stat;
+        rx_channel_regs__irq_status_t_desc_07874ae4__out_t invalid_key_stat;
+        rx_channel_regs__irq_status_t_desc_9f1bcd97__out_t frame_lost_stat;
     } rx_channel_regs__CH_INT_STATUS__out_t;
 
     typedef struct packed {
@@ -162,7 +211,7 @@ package rx_channel_regs_core_pkg;
     } rx_channel_regs__CH_MSI_VECTOR__external__out_t;
 
     typedef struct {
-        rx_channel_regs__CH_CTRL__out_t CH_CTRL;
+        rx_channel_regs__CH_CMD__out_t CH_CMD;
         rx_channel_regs__CH_INT_ENABLE__out_t CH_INT_ENABLE;
         rx_channel_regs__CH_INT_STATUS__out_t CH_INT_STATUS;
         rx_channel_regs__CH_TID_CFG__external__out_t CH_TID_CFG;
