@@ -7,15 +7,15 @@
 <dl class="node-info">
     <dt>Absolute Address:</dt><dd id="_AbsAddr" class="address"></dd>
     <div id="_AbsAddrDetails"></div>
-    <dt>Base Offset:</dt><dd class="address">0x14</dd>
+    <dt>Base Offset:</dt><dd class="address">0xc</dd>
     <dt>Size:</dt><dd class="address">0x4</dd>
     
-    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/rx/rdl\rx_global_regs.rdl#L116" target="_blank">rx_global_regs.rdl</a></dd>
+    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/rx/rdl\rx_global_regs.rdl#L70" target="_blank">rx_global_regs.rdl</a></dd>
     
 </dl>
 <h2>Description</h2>
 <div id="_Content.desc">
-<p>Маска физических каналов RX. При инициализации разрешены все каналы.</p>
+<p>Маска каналов приёма SDR. Аппаратный сброс отключает все каналы, программный сброс сохраняет маску.</p>
 </div>
 
 <h2>Contents</h2>
@@ -43,7 +43,7 @@
         <td><a href="#ch_enable_mask.desc">ch_enable_mask</a></td>
         <td>
             <span title='Readable and Writable'>rw</span></td>
-        <td>0xf
+        <td>0x0
         </td>
         <td>
             <input id="_FieldValueTesterch_enable_mask" class="field-value-tester"
@@ -72,6 +72,6 @@
     <a class="headerlink" href="#ch_enable_mask.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.ch_enable_mask.desc">
-<p>Бит i разрешает каналу i принимать данные и участвовать в выборе выходного арбитра.</p>
+<p>Бит i разрешает приём каналу i при RX_EN=1. Перед включением RX_EN ПО выбирает нужные каналы.</p>
 </div>
 </div>

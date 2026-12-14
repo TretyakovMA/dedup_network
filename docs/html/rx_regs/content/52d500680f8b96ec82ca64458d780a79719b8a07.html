@@ -7,15 +7,15 @@
 <dl class="node-info">
     <dt>Absolute Address:</dt><dd id="_AbsAddr" class="address"></dd>
     <div id="_AbsAddrDetails"></div>
-    <dt>Base Offset:</dt><dd class="address">0x24</dd>
+    <dt>Base Offset:</dt><dd class="address">0x20</dd>
     <dt>Size:</dt><dd class="address">0x4</dd>
     
-    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/rx/rdl\rx_channel_regs.rdl#L202" target="_blank">rx_channel_regs.rdl</a></dd>
+    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/rx/rdl\rx_channel_regs.rdl#L157" target="_blank">rx_channel_regs.rdl</a></dd>
     
 </dl>
 <h2>Description</h2>
 <div id="_Content.desc">
-<p>Число ошибок CRC. В базовой версии равно нулю.</p>
+<p>Число ошибок CRC канала.</p>
 </div>
 
 <h2>Contents</h2>
@@ -63,6 +63,6 @@
     <a class="headerlink" href="#value.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.value.desc">
-<p>Счётчик ошибок проверки CRC в данном канале. В базовой версии читается как 0.</p>
+<p>Учитывает каждое несовпадение CRC-6 или CRC-8 независимо от CRC_ERR_STAT. Насыщается на 0xFFFFFFFF.</p>
 </div>
 </div>

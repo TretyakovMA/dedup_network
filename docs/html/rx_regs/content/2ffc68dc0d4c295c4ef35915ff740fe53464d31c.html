@@ -7,15 +7,15 @@
 <dl class="node-info">
     <dt>Absolute Address:</dt><dd id="_AbsAddr" class="address"></dd>
     <div id="_AbsAddrDetails"></div>
-    <dt>Base Offset:</dt><dd class="address">0x4</dd>
+    <dt>Base Offset:</dt><dd class="address">0x8</dd>
     <dt>Size:</dt><dd class="address">0x4</dd>
     
-    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/rx/rdl\rx_global_regs.rdl#L47" target="_blank">rx_global_regs.rdl</a></dd>
+    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/rx/rdl\rx_global_regs.rdl#L56" target="_blank">rx_global_regs.rdl</a></dd>
     
 </dl>
 <h2>Description</h2>
 <div id="_Content.desc">
-<p>Сводный статус приёмника. Статус CRC зарезервирован.</p>
+<p>Текущие маски каналов. Бит i каждого поля соответствует каналу i. Биты отсутствующих каналов равны нулю.</p>
 </div>
 
 <h2>Contents</h2>
@@ -30,7 +30,7 @@
         <th></th>
     </tr>
     <tr class="reserved-field">
-    <td>[31:3]</td>
+    <td>[31:16]</td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -38,53 +38,84 @@
     <td>-</td>
     <td></td>
 </tr>
-    <tr id="any_fifo_ovf">
-        <td>[2]</td>
-        <td><a href="#any_fifo_ovf.desc">any_fifo_ovf</a></td>
+    <tr id="fifo_full_mask">
+        <td>[15:12]</td>
+        <td><a href="#fifo_full_mask.desc">fifo_full_mask</a></td>
         <td>
             <span title='Read-only'>r</span></td>
         <td>0x0
         </td>
         <td>
-            <input id="_FieldValueTesterany_fifo_ovf" class="field-value-tester"
+            <input id="_FieldValueTesterfifo_full_mask" class="field-value-tester"
                 type="text" autocomplete="off"
-                data-name="any_fifo_ovf" oninput="onDecodedFieldInput(this)"/>
+                data-name="fifo_full_mask" oninput="onDecodedFieldInput(this)"/>
         </td>
         <td>-</td>
         <td>
-            <button type="button" id="_RadixButtonany_fifo_ovf" class="radix-button"
+            <button type="button" id="_RadixButtonfifo_full_mask" class="radix-button"
                 title="Switch radix" aria-label="Switch radix"
-                data-name="any_fifo_ovf" onclick="onRadixSwitch(this)">H</button>
-            <a class="headerlink" href="#any_fifo_ovf" title="Permalink to this row"></a>
+                data-name="fifo_full_mask" onclick="onRadixSwitch(this)">H</button>
+            <a class="headerlink" href="#fifo_full_mask" title="Permalink to this row"></a>
         </td>
     </tr>
-    <tr class="reserved-field">
-    <td>[1]</td>
-    <td>-</td>
-    <td>-</td>
-    <td>-</td>
-    <td></td>
-    <td>-</td>
-    <td></td>
-</tr>
-    <tr id="any_irq_pending">
-        <td>[0]</td>
-        <td><a href="#any_irq_pending.desc">any_irq_pending</a></td>
+    <tr id="crc_err_mask">
+        <td>[11:8]</td>
+        <td><a href="#crc_err_mask.desc">crc_err_mask</a></td>
         <td>
             <span title='Read-only'>r</span></td>
         <td>0x0
         </td>
         <td>
-            <input id="_FieldValueTesterany_irq_pending" class="field-value-tester"
+            <input id="_FieldValueTestercrc_err_mask" class="field-value-tester"
                 type="text" autocomplete="off"
-                data-name="any_irq_pending" oninput="onDecodedFieldInput(this)"/>
+                data-name="crc_err_mask" oninput="onDecodedFieldInput(this)"/>
         </td>
         <td>-</td>
         <td>
-            <button type="button" id="_RadixButtonany_irq_pending" class="radix-button"
+            <button type="button" id="_RadixButtoncrc_err_mask" class="radix-button"
                 title="Switch radix" aria-label="Switch radix"
-                data-name="any_irq_pending" onclick="onRadixSwitch(this)">H</button>
-            <a class="headerlink" href="#any_irq_pending" title="Permalink to this row"></a>
+                data-name="crc_err_mask" onclick="onRadixSwitch(this)">H</button>
+            <a class="headerlink" href="#crc_err_mask" title="Permalink to this row"></a>
+        </td>
+    </tr>
+    <tr id="frame_lost_mask">
+        <td>[7:4]</td>
+        <td><a href="#frame_lost_mask.desc">frame_lost_mask</a></td>
+        <td>
+            <span title='Read-only'>r</span></td>
+        <td>0x0
+        </td>
+        <td>
+            <input id="_FieldValueTesterframe_lost_mask" class="field-value-tester"
+                type="text" autocomplete="off"
+                data-name="frame_lost_mask" oninput="onDecodedFieldInput(this)"/>
+        </td>
+        <td>-</td>
+        <td>
+            <button type="button" id="_RadixButtonframe_lost_mask" class="radix-button"
+                title="Switch radix" aria-label="Switch radix"
+                data-name="frame_lost_mask" onclick="onRadixSwitch(this)">H</button>
+            <a class="headerlink" href="#frame_lost_mask" title="Permalink to this row"></a>
+        </td>
+    </tr>
+    <tr id="irq_pending_mask">
+        <td>[3:0]</td>
+        <td><a href="#irq_pending_mask.desc">irq_pending_mask</a></td>
+        <td>
+            <span title='Read-only'>r</span></td>
+        <td>0x0
+        </td>
+        <td>
+            <input id="_FieldValueTesterirq_pending_mask" class="field-value-tester"
+                type="text" autocomplete="off"
+                data-name="irq_pending_mask" oninput="onDecodedFieldInput(this)"/>
+        </td>
+        <td>-</td>
+        <td>
+            <button type="button" id="_RadixButtonirq_pending_mask" class="radix-button"
+                title="Switch radix" aria-label="Switch radix"
+                data-name="irq_pending_mask" onclick="onRadixSwitch(this)">H</button>
+            <a class="headerlink" href="#irq_pending_mask" title="Permalink to this row"></a>
         </td>
     </tr>
 </table>
@@ -97,17 +128,31 @@
 </p>
 <hr/><h2>Field Descriptions</h2>
 
-<h3 id="any_fifo_ovf.desc">any_fifo_ovf
-    <a class="headerlink" href="#any_fifo_ovf.desc" title="Permalink to this headline"></a>
+<h3 id="fifo_full_mask.desc">fifo_full_mask
+    <a class="headerlink" href="#fifo_full_mask.desc" title="Permalink to this headline"></a>
 </h3>
-<div id="_Content.any_fifo_ovf.desc">
-<p>Хотя бы один канал зафиксировал потерю слова при переполнении FIFO.</p>
+<div id="_Content.fifo_full_mask.desc">
+<p>Каналы с заполненным FIFO измерений.</p>
 </div>
 
-<h3 id="any_irq_pending.desc">any_irq_pending
-    <a class="headerlink" href="#any_irq_pending.desc" title="Permalink to this headline"></a>
+<h3 id="crc_err_mask.desc">crc_err_mask
+    <a class="headerlink" href="#crc_err_mask.desc" title="Permalink to this headline"></a>
 </h3>
-<div id="_Content.any_irq_pending.desc">
-<p>Хотя бы один канал имеет ожидающее прерывание.</p>
+<div id="_Content.crc_err_mask.desc">
+<p>Каналы с установленным CRC_ERR_STAT независимо от масок прерываний.</p>
+</div>
+
+<h3 id="frame_lost_mask.desc">frame_lost_mask
+    <a class="headerlink" href="#frame_lost_mask.desc" title="Permalink to this headline"></a>
+</h3>
+<div id="_Content.frame_lost_mask.desc">
+<p>Каналы с потерянной границей кадра (CH_FSM_STATE=11) независимо от очистки флага W1C.</p>
+</div>
+
+<h3 id="irq_pending_mask.desc">irq_pending_mask
+    <a class="headerlink" href="#irq_pending_mask.desc" title="Permalink to this headline"></a>
+</h3>
+<div id="_Content.irq_pending_mask.desc">
+<p>Каналы с ненулевым пересечением CH_INT_STATUS и CH_INT_ENABLE независимо от MSI_EN.</p>
 </div>
 </div>

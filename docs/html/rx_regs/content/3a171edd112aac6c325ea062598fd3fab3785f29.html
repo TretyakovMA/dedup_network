@@ -10,12 +10,12 @@
     <dt>Base Offset:</dt><dd class="address">0x0</dd>
     <dt>Size:</dt><dd class="address">0x4</dd>
     
-    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/rx/rdl\rx_global_regs.rdl#L26" target="_blank">rx_global_regs.rdl</a></dd>
+    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/rx/rdl\rx_global_regs.rdl#L28" target="_blank">rx_global_regs.rdl</a></dd>
     
 </dl>
 <h2>Description</h2>
 <div id="_Content.desc">
-<p>Глобальное управление RX и MSI. Биты команд сброса зарезервированы.</p>
+<p>Независимые разрешения приёма SDR и отправки MSI.</p>
 </div>
 
 <h2>Contents</h2>
@@ -30,7 +30,7 @@
         <th></th>
     </tr>
     <tr class="reserved-field">
-    <td>[31:4]</td>
+    <td>[31:2]</td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -39,7 +39,7 @@
     <td></td>
 </tr>
     <tr id="msi_en">
-        <td>[3]</td>
+        <td>[1]</td>
         <td><a href="#msi_en.desc">msi_en</a></td>
         <td>
             <span title='Readable and Writable'>rw</span></td>
@@ -58,15 +58,6 @@
             <a class="headerlink" href="#msi_en" title="Permalink to this row"></a>
         </td>
     </tr>
-    <tr class="reserved-field">
-    <td>[2:1]</td>
-    <td>-</td>
-    <td>-</td>
-    <td>-</td>
-    <td></td>
-    <td>-</td>
-    <td></td>
-</tr>
     <tr id="rx_en">
         <td>[0]</td>
         <td><a href="#rx_en.desc">rx_en</a></td>
@@ -101,13 +92,13 @@
     <a class="headerlink" href="#msi_en.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.msi_en.desc">
-<p>Глобальное разрешение отправки уведомлений MSI.</p>
+<p>Разрешение отправки MSI через POSTED_WRITE. Регистрация ошибок от этого бита не зависит.</p>
 </div>
 
 <h3 id="rx_en.desc">rx_en
     <a class="headerlink" href="#rx_en.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.rx_en.desc">
-<p>Глобальное разрешение приёма данных. 1 = приём разрешён, 0 = приём остановлен.</p>
+<p>Разрешение приёма по каналам, выбранным в RX_ACTIVE_CH_MASK. Выдача накопленных измерений по AXI продолжается и при RX_EN=0.</p>
 </div>
 </div>

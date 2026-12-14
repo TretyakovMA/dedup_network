@@ -10,12 +10,12 @@
     <dt>Base Offset:</dt><dd class="address">0xc</dd>
     <dt>Size:</dt><dd class="address">0x4</dd>
     
-    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/rx/rdl\rx_channel_regs.rdl#L98" target="_blank">rx_channel_regs.rdl</a></dd>
+    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/rx/rdl\rx_channel_regs.rdl#L109" target="_blank">rx_channel_regs.rdl</a></dd>
     
 </dl>
 <h2>Description</h2>
 <div id="_Content.desc">
-<p>Зафиксированные канальные события. Очистка записью единицы.</p>
+<p>Сохранённые флаги ошибок. Запись единицы очищает флаг. Новое событие имеет приоритет над одновременной очисткой.</p>
 </div>
 
 <h2>Contents</h2>
@@ -38,35 +38,46 @@
     <td>-</td>
     <td></td>
 </tr>
-    <tr id="fifo_ovf_stat">
+    <tr id="frame_lost_stat">
         <td>[3]</td>
-        <td><a href="#fifo_ovf_stat.desc">fifo_ovf_stat</a></td>
+        <td><a href="#frame_lost_stat.desc">frame_lost_stat</a></td>
         <td>
             <span title='Readable and Writable'>rw</span>, <span title='Bitwise write 1 to clear'>woclr</span></td>
         <td>0x0
         </td>
         <td>
-            <input id="_FieldValueTesterfifo_ovf_stat" class="field-value-tester"
+            <input id="_FieldValueTesterframe_lost_stat" class="field-value-tester"
                 type="text" autocomplete="off"
-                data-name="fifo_ovf_stat" oninput="onDecodedFieldInput(this)"/>
+                data-name="frame_lost_stat" oninput="onDecodedFieldInput(this)"/>
         </td>
         <td>-</td>
         <td>
-            <button type="button" id="_RadixButtonfifo_ovf_stat" class="radix-button"
+            <button type="button" id="_RadixButtonframe_lost_stat" class="radix-button"
                 title="Switch radix" aria-label="Switch radix"
-                data-name="fifo_ovf_stat" onclick="onRadixSwitch(this)">H</button>
-            <a class="headerlink" href="#fifo_ovf_stat" title="Permalink to this row"></a>
+                data-name="frame_lost_stat" onclick="onRadixSwitch(this)">H</button>
+            <a class="headerlink" href="#frame_lost_stat" title="Permalink to this row"></a>
         </td>
     </tr>
-    <tr class="reserved-field">
-    <td>[2]</td>
-    <td>-</td>
-    <td>-</td>
-    <td>-</td>
-    <td></td>
-    <td>-</td>
-    <td></td>
-</tr>
+    <tr id="invalid_key_stat">
+        <td>[2]</td>
+        <td><a href="#invalid_key_stat.desc">invalid_key_stat</a></td>
+        <td>
+            <span title='Readable and Writable'>rw</span>, <span title='Bitwise write 1 to clear'>woclr</span></td>
+        <td>0x0
+        </td>
+        <td>
+            <input id="_FieldValueTesterinvalid_key_stat" class="field-value-tester"
+                type="text" autocomplete="off"
+                data-name="invalid_key_stat" oninput="onDecodedFieldInput(this)"/>
+        </td>
+        <td>-</td>
+        <td>
+            <button type="button" id="_RadixButtoninvalid_key_stat" class="radix-button"
+                title="Switch radix" aria-label="Switch radix"
+                data-name="invalid_key_stat" onclick="onRadixSwitch(this)">H</button>
+            <a class="headerlink" href="#invalid_key_stat" title="Permalink to this row"></a>
+        </td>
+    </tr>
     <tr id="key_oor_stat">
         <td>[1]</td>
         <td><a href="#key_oor_stat.desc">key_oor_stat</a></td>
@@ -87,15 +98,26 @@
             <a class="headerlink" href="#key_oor_stat" title="Permalink to this row"></a>
         </td>
     </tr>
-    <tr class="reserved-field">
-    <td>[0]</td>
-    <td>-</td>
-    <td>-</td>
-    <td>-</td>
-    <td></td>
-    <td>-</td>
-    <td></td>
-</tr>
+    <tr id="crc_err_stat">
+        <td>[0]</td>
+        <td><a href="#crc_err_stat.desc">crc_err_stat</a></td>
+        <td>
+            <span title='Readable and Writable'>rw</span>, <span title='Bitwise write 1 to clear'>woclr</span></td>
+        <td>0x0
+        </td>
+        <td>
+            <input id="_FieldValueTestercrc_err_stat" class="field-value-tester"
+                type="text" autocomplete="off"
+                data-name="crc_err_stat" oninput="onDecodedFieldInput(this)"/>
+        </td>
+        <td>-</td>
+        <td>
+            <button type="button" id="_RadixButtoncrc_err_stat" class="radix-button"
+                title="Switch radix" aria-label="Switch radix"
+                data-name="crc_err_stat" onclick="onRadixSwitch(this)">H</button>
+            <a class="headerlink" href="#crc_err_stat" title="Permalink to this row"></a>
+        </td>
+    </tr>
 </table>
 <p>
     <label>
@@ -106,17 +128,31 @@
 </p>
 <hr/><h2>Field Descriptions</h2>
 
-<h3 id="fifo_ovf_stat.desc">fifo_ovf_stat
-    <a class="headerlink" href="#fifo_ovf_stat.desc" title="Permalink to this headline"></a>
+<h3 id="frame_lost_stat.desc">frame_lost_stat
+    <a class="headerlink" href="#frame_lost_stat.desc" title="Permalink to this headline"></a>
 </h3>
-<div id="_Content.fifo_ovf_stat.desc">
-<p>Зафиксирована потеря слова при переполнении выходного FIFO канала.</p>
+<div id="_Content.frame_lost_stat.desc">
+<p>Потеря границы кадра. Очистка флага не возобновляет приём, требуется сброс канала.</p>
+</div>
+
+<h3 id="invalid_key_stat.desc">invalid_key_stat
+    <a class="headerlink" href="#invalid_key_stat.desc" title="Permalink to this headline"></a>
+</h3>
+<div id="_Content.invalid_key_stat.desc">
+<p>В KEY с верной CRC индекс допустим, но строка словаря невалидна.</p>
 </div>
 
 <h3 id="key_oor_stat.desc">key_oor_stat
     <a class="headerlink" href="#key_oor_stat.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.key_oor_stat.desc">
-<p>Зафиксирован кадр с индексом ключа вне диапазона словаря.</p>
+<p>В KEY, SYNC или REFRESH_SYNC с верной CRC индекс не меньше DICT_SIZE.</p>
+</div>
+
+<h3 id="crc_err_stat.desc">crc_err_stat
+    <a class="headerlink" href="#crc_err_stat.desc" title="Permalink to this headline"></a>
+</h3>
+<div id="_Content.crc_err_stat.desc">
+<p>Полученная CRC-6 или CRC-8 не совпала с вычисленной.</p>
 </div>
 </div>

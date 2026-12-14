@@ -7,15 +7,15 @@
 <dl class="node-info">
     <dt>Absolute Address:</dt><dd id="_AbsAddr" class="address"></dd>
     <div id="_AbsAddrDetails"></div>
-    <dt>Base Offset:</dt><dd class="address">0x28</dd>
+    <dt>Base Offset:</dt><dd class="address">0x18</dd>
     <dt>Size:</dt><dd class="address">0x4</dd>
     
-    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/rx/rdl\rx_channel_regs.rdl#L216" target="_blank">rx_channel_regs.rdl</a></dd>
+    <dt>Source:</dt><dd><a href="https://github.com/TretyakovMA/dedup_network/blob/wip/rx/rdl\rx_channel_regs.rdl#L145" target="_blank">rx_channel_regs.rdl</a></dd>
     
 </dl>
 <h2>Description</h2>
 <div id="_Content.desc">
-<p>Число восстановленных слов, записанных в канальное FIFO.</p>
+<p>Число успешно декодированных измерений.</p>
 </div>
 
 <h2>Contents</h2>
@@ -63,6 +63,6 @@
     <a class="headerlink" href="#value.desc" title="Permalink to this headline"></a>
 </h3>
 <div id="_Content.value.desc">
-<p>Счётчик увеличивается при каждой записи восстановленного слова в выходное FIFO канала.</p>
+<p>Увеличивается при записи измерения любого типа кадра в FIFO. Насыщается на 0xFFFFFFFF.</p>
 </div>
 </div>
