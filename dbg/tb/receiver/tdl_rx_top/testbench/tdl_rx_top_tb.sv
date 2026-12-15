@@ -17,7 +17,8 @@ module tdl_rx_top_tb;
     iolink_interface iolink_if(clk_if.clk, rst_if.rst);
 
     tdl_rx_top #(
-        .NUM_CHANNELS(`NUM_CHANNELS)
+        .NUM_CHANNELS(`NUM_CHANNELS),
+        .DICT_SIZE   (RX_DICT_SIZE)
     ) dut (
         .clk   (clk_if.clk),
         .rst_n (rst_if.rst),
@@ -63,8 +64,6 @@ module tdl_rx_top_tb;
             uvm_config_db #(virtual sdr_interface.monitor)::set(null, {agent_path, ".monitor"}, "vif", sdr_if.channel[i]);
         end
 
-        // Дождаться установки всех SDR-интерфейсов из gen_sdr.
-        #0;
         run_test();
     end
 endmodule

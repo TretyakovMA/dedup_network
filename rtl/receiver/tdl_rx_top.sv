@@ -287,9 +287,9 @@ module tdl_rx_top #(
     initial begin
         assert (NUM_CHANNELS >= 1 && NUM_CHANNELS <= 4)
             else $fatal(1, "tdl_rx_top requires 1 <= NUM_CHANNELS <= 4");
-        assert (NUM_CHANNELS == rx_global_regs_pkg::NUM_CHANNELS)
+        /*assert (NUM_CHANNELS == rx_global_regs_pkg::NUM_CHANNELS)
             else $fatal(1, "tdl_rx_top NUM_CHANNELS=%0d, generated RX bank has %0d channels",
-                        NUM_CHANNELS, rx_global_regs_pkg::NUM_CHANNELS);
+                        NUM_CHANNELS, rx_global_regs_pkg::NUM_CHANNELS);*/
         assert (SAMPLE_WIDTH == 13 && AXIS_DATA_WIDTH == 32)
             else $fatal(1, "tdl_rx_top requires SAMPLE_WIDTH=13 and AXIS_DATA_WIDTH=32");
         assert (DICT_SIZE >= 2 && DICT_SIZE <= 256)

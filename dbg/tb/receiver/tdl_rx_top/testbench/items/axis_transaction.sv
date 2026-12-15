@@ -29,6 +29,19 @@ class axis_transaction extends uvm_sequence_item;
         return clone;
     endfunction
 
+    function bit do_compare(uvm_object rhs, uvm_comparer comparer);
+        axis_transaction other;
+        bit same;
+
+        if (rhs == null || !$cast(other, rhs))
+            return 0;
+
+        same = super.do_compare(rhs, comparer);
+        same &= comparer.compare_field_int("data", data, other.data, $bits(data));
+        same &= comparer.compare_field_int("tid", tid, other.tid, $bits(tid));
+        return same;
+    endfunction
+
     function string convert2string();
         return $sformatf("axis_data = %h, tid = %h", data, tid);
     endfunction: convert2string

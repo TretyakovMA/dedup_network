@@ -13,11 +13,14 @@ class sdr_agent extends uvm_agent;
     sdr_monitor   monitor;
     sdr_driver    driver;
 
+    int unsigned  num_channel = `NUM_CHANNELS;
     agent_config  cfg;
 
     function void build_phase(uvm_phase phase);
         super.build_phase(phase);
 
+        if (num_channel >= `NUM_CHANNELS)
+            `uvm_fatal(get_full_name(), $sformatf("Invalid SDR channel number %0d", num_channel))
         if (!uvm_config_db #(agent_config)::get(this, "", "cfg", cfg) || cfg == null)
             `uvm_fatal(get_name(), "Failed to get agent configuration")
 
@@ -25,8 +28,10 @@ class sdr_agent extends uvm_agent;
         if (get_is_active() == UVM_ACTIVE) begin
             sequencer = sdr_sequencer::type_id::create("sequencer", this);
             driver    = sdr_driver::type_id::create("driver", this);
+            driver.num_channel = num_channel;
         end
         monitor = sdr_monitor::type_id::create("monitor", this);
+        monitor.num_channel = num_channel;
     endfunction
 
     function void connect_phase(uvm_phase phase);

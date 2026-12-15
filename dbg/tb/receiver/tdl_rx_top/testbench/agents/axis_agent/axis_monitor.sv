@@ -25,6 +25,8 @@ class axis_monitor extends uvm_monitor;
 
     task monitor_transaction();
         @(posedge vif.clk iff vif.tvalid && vif.tready);
+        if ($isunknown({vif.tdata, vif.tid}))
+            `uvm_error(get_name(), $sformatf("Unknown AXIS bits: data=%h tid=%h", vif.tdata, vif.tid))
         transaction = axis_transaction::type_id::create("transaction");
 
         transaction.data = vif.tdata;

@@ -78,16 +78,6 @@ class sdr_transaction extends uvm_sequence_item;
             data = '{bits[31:24], bits[23:16], bits[15:8], bits[7:0]};
     endfunction
 
-    static function sdr_transaction make_frame(frame_t kind, bit [31:0] word, bit [7:0] key = '0, bit [7:0] crc = '0);
-        sdr_transaction frame = sdr_transaction::type_id::create("expected_sdr");
-        frame.frame_type = kind;
-        frame.key = (kind == FRAME_RAW) ? '0 : key;
-        frame.crc = crc;
-        {frame.slot, frame.temperature} = (kind == FRAME_KEY) ? '0 : word[12:0];
-        frame.fields_to_data();
-        return frame;
-    endfunction
-
     function void do_copy(uvm_object rhs);
         sdr_transaction copied;
         if(!$cast(copied, rhs))

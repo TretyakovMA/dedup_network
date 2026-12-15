@@ -8,6 +8,7 @@ class sdr_monitor extends uvm_monitor;
     endfunction
 
     virtual sdr_interface.monitor vif;
+    int unsigned                  num_channel = `NUM_CHANNELS;
     sdr_transaction               transaction;
     uvm_analysis_port #(sdr_transaction) ap;
 

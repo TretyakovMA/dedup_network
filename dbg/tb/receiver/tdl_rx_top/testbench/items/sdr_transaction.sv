@@ -8,14 +8,13 @@ class sdr_transaction extends uvm_sequence_item;
     endfunction
 
     // data[0] — первый байт на линии, старший бит передаётся первым.
-    rand bit [7:0]         data[$];
-    rand frame_t           frame_type;
-    rand bit [7:0]         key;
-    rand bit [1:0]         slot;
-    rand bit [10:0]        temperature; // Код LM75AD
+    rand bit [7:0]    data[$];
+    rand frame_t      frame_type;
+    rand bit [7:0]    key;
+    rand bit [1:0]    slot;
+    rand bit [10:0]   temperature; // Код LM75AD
     bit [7:0]         crc;         // Для KEY используются только [5:0]
     bit [8:0]         raw_reserved = '0;
-    bit               compare_crc = 1'b1;
 
     static function int frame_size_bytes(bit [1:0] prefix);
         case (prefix)
@@ -78,6 +77,27 @@ class sdr_transaction extends uvm_sequence_item;
             data = '{bits[31:24], bits[23:16], bits[15:8], bits[7:0]};
     endfunction
 
+    // CRC-6 по первым 10 битам KEY, CRC-8 по первым 24 битам длинного кадра.
+    function bit [7:0] calculate_crc();
+        bit is_key = (frame_type == FRAME_KEY);
+        bit [7:0] remainder = is_key ? 8'h3f : 8'h00;
+
+        for (int i = 0; i < (is_key ? 10 : 24); i++) begin
+            bit feedback = remainder[is_key ? 5 : 7] ^ data[i / 8][7 - i % 8];
+            remainder = is_key ? {2'b0, remainder[4:0], 1'b0} : {remainder[6:0], 1'b0};
+            if (feedback)
+                remainder ^= 8'h07;
+        end
+        return is_key ? remainder : (remainder ^ 8'h55);
+    endfunction
+
+    function void pack_with_crc();
+        crc = '0;
+        fields_to_data();
+        crc = calculate_crc();
+        data[$] |= crc;
+    endfunction
+
     static function sdr_transaction make_frame(frame_t kind, bit [31:0] word, bit [7:0] key = '0, bit [7:0] crc = '0);
         sdr_transaction frame = sdr_transaction::type_id::create("expected_sdr");
         frame.frame_type = kind;
@@ -101,7 +121,6 @@ class sdr_transaction extends uvm_sequence_item;
         this.temperature  = copied.temperature;
         this.crc          = copied.crc;
         this.raw_reserved = copied.raw_reserved;
-        this.compare_crc  = copied.compare_crc;
     endfunction
 
     function sdr_transaction clone_me();
@@ -136,8 +155,8 @@ class sdr_transaction extends uvm_sequence_item;
         end
         if (frame_type == FRAME_RAW)
             same &= comparer.compare_field_int("raw_reserved", raw_reserved, compared_tr.raw_reserved, $bits(raw_reserved));
-        if (compare_crc && compared_tr.compare_crc)
-            same &= comparer.compare_field_int("crc", crc, compared_tr.crc, frame_type == FRAME_KEY ? 6 : 8);
+        
+        same &= comparer.compare_field_int("crc", crc, compared_tr.crc, frame_type == FRAME_KEY ? 6 : 8);
         return same;
     endfunction: do_compare
 
@@ -147,8 +166,8 @@ class sdr_transaction extends uvm_sequence_item;
             msg = {msg, $sformatf(", key = %02h", key)};
         if (frame_type != FRAME_KEY)
             msg = {msg, $sformatf(", slot = %0d, temperature = %0.3f C", slot, temperature / 8.0)};
-        if (compare_crc)
-            msg = {msg, $sformatf(", crc = %02h", frame_type == FRAME_KEY ? crc[5:0] : crc)};
+        
+        msg = {msg, $sformatf(", crc = %02h", frame_type == FRAME_KEY ? crc[5:0] : crc)};
         return {msg, $sformatf(", data = %p", data)};
     endfunction: convert2string
 

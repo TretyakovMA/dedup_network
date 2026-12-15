@@ -60,9 +60,9 @@ class rx_env extends uvm_env;
     local function void build_channel(int unsigned i);
         string agent_name = $sformatf("sdr_agent_h[%0d]", i);
         string block_name = $sformatf("channel_reg_block_%0d", i);
-        uvm_config_db #(agent_config)::set(this, agent_name, "cfg", cfg.sdr_agent_cfg[i]);
-        uvm_config_db #(rx_config)::set(this, {agent_name, ".driver"}, "cfg", cfg);
+        uvm_config_db #(agent_config)::set(this, agent_name, "cfg", cfg.ch_cfg[i].sdr_agent_cfg);
         sdr_agent_h[i] = sdr_agent::type_id::create(agent_name, this);
+        sdr_agent_h[i].num_channel = i;
 
         channel_adapter[i]   = iolink_adapter::type_id::create($sformatf("channel_adapter[%0d]", i));
         channel_predictor[i] = iolink_predictor::type_id::create($sformatf("channel_predictor[%0d]", i), this);
@@ -77,13 +77,14 @@ class rx_env extends uvm_env;
 
     function void connect_phase(uvm_phase phase);
         super.connect_phase(phase);
+    
         axis_agent_h.monitor.ap.connect(scoreboard.axis_ap);
         iolink_agent_h.monitor.rx_ap.connect(scoreboard.iolink_rx_ap);
         iolink_agent_h.monitor.tx_ap.connect(scoreboard.iolink_tx_ap);
 
         connect_model(global_reg_block, global_adapter, global_predictor);
         foreach (sdr_agent_h[i]) begin
-            sdr_agent_h[i].monitor.ap.connect(scoreboard.sdr_ap);
+            sdr_agent_h[i].monitor.ap.connect(scoreboard.ref_model.ch_model[i].sdr_ap);
             connect_model(channel_reg_block[i], channel_adapter[i], channel_predictor[i]);
         end
     endfunction
@@ -95,15 +96,6 @@ class rx_env extends uvm_env;
         iolink_agent_h.monitor.tx_ap.connect(predictor.bus_in);
         if (iolink_agent_h.get_is_active() == UVM_ACTIVE)
             model.default_map.set_sequencer(iolink_agent_h.sequencer, adapter);
-    endfunction
-
-    function void reset_models();
-        global_predictor.reset();
-        global_reg_block.reset();
-        foreach (channel_reg_block[i]) begin
-            channel_predictor[i].reset();
-            channel_reg_block[i].reset();
-        end
     endfunction
 endclass
 `endif

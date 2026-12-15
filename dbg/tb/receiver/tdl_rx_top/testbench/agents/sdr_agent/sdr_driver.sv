@@ -8,15 +8,16 @@ class sdr_driver extends uvm_driver #(sdr_transaction);
     endfunction
 
     virtual sdr_interface.driver vif;
+    int unsigned                 num_channel = `NUM_CHANNELS;
     sdr_transaction              transaction;
-    rx_config                    cfg;
+    rx_ch_config                 cfg;
 
     function void connect_phase(uvm_phase phase);
         super.connect_phase(phase);
         if (!uvm_config_db #(virtual sdr_interface.driver)::get(this, "", "vif", vif))
             `uvm_fatal(get_type_name(), "Failed to get interface")
-        if (!uvm_config_db #(rx_config)::get(this, "", "cfg", cfg))
-            `uvm_fatal(get_type_name(), "Failed to get configuration")
+        if (!uvm_config_db #(rx_ch_config)::get(this, "", $sformatf("rx_ch_config_%0d", num_channel), cfg) || cfg == null)
+            `uvm_fatal(get_full_name(), $sformatf("Failed to get configuration for SDR channel %0d", num_channel))
     endfunction
 
 

@@ -92,6 +92,7 @@ COMPILE_SETUP = -sv +acc
 RUN_SETUP =
 TEST_SETUP ?=
 DO_COMMAND =
+TEST_DEFINES ?=
 
 ifeq ($(GUI),ON)
     VSIM_MODE := -gui
@@ -139,7 +140,7 @@ pre_compile:
 	$(VMAP) work
 
 compile: pre_compile
-	$(VLOG) $(COMPILE_SETUP) $(UVM_VLOG_FLAGS) $(VLOG_FLAGS) -l "$(BENCH_RUN_DIR)/compile.log" -f "$(FILES_TO_COMP)"
+	$(VLOG) $(COMPILE_SETUP) $(TEST_DEFINES) $(UVM_VLOG_FLAGS) $(VLOG_FLAGS) -l "$(BENCH_RUN_DIR)/compile.log" -f "$(FILES_TO_COMP)"
 
 $(TESTLIST): compile
 	@$(CREATE_RUN_DIR)
