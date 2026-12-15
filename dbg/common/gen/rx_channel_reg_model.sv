@@ -4,74 +4,95 @@ package rx_channel_reg_model;
     `include "uvm_macros.svh"
     import uvm_pkg::*;
     
-    // reg - rx_channel_regs::CH_CTRL
-    class rx_channel_regs__CH_CTRL extends uvm_reg;
-        rand uvm_reg_field ch_en;
+    // reg - rx_channel_regs::CH_CMD
+    class rx_channel_regs__CH_CMD extends uvm_reg;
+        rand uvm_reg_field ch_soft_reset;
+        rand uvm_reg_field flush_ch_dict;
+        rand uvm_reg_field clr_ch_counters;
 
-        function new(string name = "rx_channel_regs__CH_CTRL");
+        function new(string name = "rx_channel_regs__CH_CMD");
             super.new(name, 32, UVM_NO_COVERAGE);
         endfunction : new
 
         virtual function void build();
-            this.ch_en = new("ch_en");
-            this.ch_en.configure(this, 1, 0, "RW", 0, 'h1, 1, 1, 0);
+            this.ch_soft_reset = new("ch_soft_reset");
+            this.ch_soft_reset.configure(this, 1, 0, "WO", 1, 'h0, 1, 1, 0);
+            this.flush_ch_dict = new("flush_ch_dict");
+            this.flush_ch_dict.configure(this, 1, 1, "WO", 1, 'h0, 1, 1, 0);
+            this.clr_ch_counters = new("clr_ch_counters");
+            this.clr_ch_counters.configure(this, 1, 2, "WO", 1, 'h0, 1, 1, 0);
         endfunction : build
-    endclass : rx_channel_regs__CH_CTRL
+    endclass : rx_channel_regs__CH_CMD
 
     // reg - rx_channel_regs::CH_STATUS
     class rx_channel_regs__CH_STATUS extends uvm_reg;
-        rand uvm_reg_field rx_fifo_full;
-        rand uvm_reg_field key_out_of_range;
+        rand uvm_reg_field fifo_empty;
+        rand uvm_reg_field fifo_full;
         rand uvm_reg_field ch_fsm_state;
-        rand uvm_reg_field sync_active;
+        rand uvm_reg_field fifo_level;
+        rand uvm_reg_field valid_entries;
 
         function new(string name = "rx_channel_regs__CH_STATUS");
             super.new(name, 32, UVM_NO_COVERAGE);
         endfunction : new
 
         virtual function void build();
-            this.rx_fifo_full = new("rx_fifo_full");
-            this.rx_fifo_full.configure(this, 1, 2, "RO", 1, 'h0, 1, 1, 0);
-            this.key_out_of_range = new("key_out_of_range");
-            this.key_out_of_range.configure(this, 1, 3, "RO", 1, 'h0, 1, 1, 0);
+            this.fifo_empty = new("fifo_empty");
+            this.fifo_empty.configure(this, 1, 0, "RO", 1, 'h1, 1, 1, 0);
+            this.fifo_full = new("fifo_full");
+            this.fifo_full.configure(this, 1, 1, "RO", 1, 'h0, 1, 1, 0);
             this.ch_fsm_state = new("ch_fsm_state");
-            this.ch_fsm_state.configure(this, 2, 6, "RO", 1, 'h0, 1, 1, 0);
-            this.sync_active = new("sync_active");
-            this.sync_active.configure(this, 1, 8, "RO", 1, 'h0, 1, 1, 0);
+            this.ch_fsm_state.configure(this, 2, 2, "RO", 1, 'h0, 1, 1, 0);
+            this.fifo_level = new("fifo_level");
+            this.fifo_level.configure(this, 7, 8, "RO", 1, 'h0, 1, 1, 0);
+            this.valid_entries = new("valid_entries");
+            this.valid_entries.configure(this, 9, 16, "RO", 1, 'h0, 1, 1, 0);
         endfunction : build
     endclass : rx_channel_regs__CH_STATUS
 
     // reg - rx_channel_regs::CH_INT_ENABLE
     class rx_channel_regs__CH_INT_ENABLE extends uvm_reg;
+        rand uvm_reg_field crc_err_en;
         rand uvm_reg_field key_oor_en;
-        rand uvm_reg_field fifo_ovf_en;
+        rand uvm_reg_field invalid_key_en;
+        rand uvm_reg_field frame_lost_en;
 
         function new(string name = "rx_channel_regs__CH_INT_ENABLE");
             super.new(name, 32, UVM_NO_COVERAGE);
         endfunction : new
 
         virtual function void build();
+            this.crc_err_en = new("crc_err_en");
+            this.crc_err_en.configure(this, 1, 0, "RW", 0, 'h0, 1, 1, 0);
             this.key_oor_en = new("key_oor_en");
             this.key_oor_en.configure(this, 1, 1, "RW", 0, 'h0, 1, 1, 0);
-            this.fifo_ovf_en = new("fifo_ovf_en");
-            this.fifo_ovf_en.configure(this, 1, 3, "RW", 0, 'h0, 1, 1, 0);
+            this.invalid_key_en = new("invalid_key_en");
+            this.invalid_key_en.configure(this, 1, 2, "RW", 0, 'h0, 1, 1, 0);
+            this.frame_lost_en = new("frame_lost_en");
+            this.frame_lost_en.configure(this, 1, 3, "RW", 0, 'h0, 1, 1, 0);
         endfunction : build
     endclass : rx_channel_regs__CH_INT_ENABLE
 
     // reg - rx_channel_regs::CH_INT_STATUS
     class rx_channel_regs__CH_INT_STATUS extends uvm_reg;
+        rand uvm_reg_field crc_err_stat;
         rand uvm_reg_field key_oor_stat;
-        rand uvm_reg_field fifo_ovf_stat;
+        rand uvm_reg_field invalid_key_stat;
+        rand uvm_reg_field frame_lost_stat;
 
         function new(string name = "rx_channel_regs__CH_INT_STATUS");
             super.new(name, 32, UVM_NO_COVERAGE);
         endfunction : new
 
         virtual function void build();
+            this.crc_err_stat = new("crc_err_stat");
+            this.crc_err_stat.configure(this, 1, 0, "W1C", 1, 'h0, 1, 1, 0);
             this.key_oor_stat = new("key_oor_stat");
             this.key_oor_stat.configure(this, 1, 1, "W1C", 1, 'h0, 1, 1, 0);
-            this.fifo_ovf_stat = new("fifo_ovf_stat");
-            this.fifo_ovf_stat.configure(this, 1, 3, "W1C", 1, 'h0, 1, 1, 0);
+            this.invalid_key_stat = new("invalid_key_stat");
+            this.invalid_key_stat.configure(this, 1, 2, "W1C", 1, 'h0, 1, 1, 0);
+            this.frame_lost_stat = new("frame_lost_stat");
+            this.frame_lost_stat.configure(this, 1, 3, "W1C", 1, 'h0, 1, 1, 0);
         endfunction : build
     endclass : rx_channel_regs__CH_INT_STATUS
 
@@ -103,71 +124,6 @@ package rx_channel_reg_model;
         endfunction : build
     endclass : rx_channel_regs__CH_MSI_VECTOR
 
-    // reg - rx_channel_regs::CH_ACTIVE_CFG
-    class rx_channel_regs__CH_ACTIVE_CFG extends uvm_reg;
-        rand uvm_reg_field active_crc_en;
-        rand uvm_reg_field active_crc_mode;
-        rand uvm_reg_field active_block_size;
-
-        function new(string name = "rx_channel_regs__CH_ACTIVE_CFG");
-            super.new(name, 32, UVM_NO_COVERAGE);
-        endfunction : new
-
-        virtual function void build();
-            this.active_crc_en = new("active_crc_en");
-            this.active_crc_en.configure(this, 1, 0, "RO", 0, 'h0, 1, 1, 0);
-            this.active_crc_mode = new("active_crc_mode");
-            this.active_crc_mode.configure(this, 2, 1, "RO", 0, 'h0, 1, 1, 0);
-            this.active_block_size = new("active_block_size");
-            this.active_block_size.configure(this, 3, 3, "RO", 0, 'h0, 1, 1, 0);
-        endfunction : build
-    endclass : rx_channel_regs__CH_ACTIVE_CFG
-
-    // reg - rx_channel_regs::CH_DICT_STATUS
-    class rx_channel_regs__CH_DICT_STATUS extends uvm_reg;
-        rand uvm_reg_field occupied_entries_scaled;
-        rand uvm_reg_field dict_full;
-
-        function new(string name = "rx_channel_regs__CH_DICT_STATUS");
-            super.new(name, 32, UVM_NO_COVERAGE);
-        endfunction : new
-
-        virtual function void build();
-            this.occupied_entries_scaled = new("occupied_entries_scaled");
-            this.occupied_entries_scaled.configure(this, 7, 0, "RO", 1, 'h0, 1, 1, 0);
-            this.dict_full = new("dict_full");
-            this.dict_full.configure(this, 1, 7, "RO", 1, 'h0, 1, 1, 0);
-        endfunction : build
-    endclass : rx_channel_regs__CH_DICT_STATUS
-
-    // reg - rx_channel_regs::CH_TIMEOUT
-    class rx_channel_regs__CH_TIMEOUT extends uvm_reg;
-        rand uvm_reg_field val_timeout_val;
-
-        function new(string name = "rx_channel_regs__CH_TIMEOUT");
-            super.new(name, 32, UVM_NO_COVERAGE);
-        endfunction : new
-
-        virtual function void build();
-            this.val_timeout_val = new("val_timeout_val");
-            this.val_timeout_val.configure(this, 16, 0, "RO", 0, 'h3e8, 1, 1, 0);
-        endfunction : build
-    endclass : rx_channel_regs__CH_TIMEOUT
-
-    // reg - rx_channel_regs::CNT_CH_CRC_ERRORS
-    class rx_channel_regs__CNT_CH_CRC_ERRORS extends uvm_reg;
-        rand uvm_reg_field value;
-
-        function new(string name = "rx_channel_regs__CNT_CH_CRC_ERRORS");
-            super.new(name, 32, UVM_NO_COVERAGE);
-        endfunction : new
-
-        virtual function void build();
-            this.value = new("value");
-            this.value.configure(this, 32, 0, "RO", 0, 'h0, 1, 1, 0);
-        endfunction : build
-    endclass : rx_channel_regs__CNT_CH_CRC_ERRORS
-
     // reg - rx_channel_regs::CNT_CH_DECODED
     class rx_channel_regs__CNT_CH_DECODED extends uvm_reg;
         rand uvm_reg_field value;
@@ -182,11 +138,11 @@ package rx_channel_reg_model;
         endfunction : build
     endclass : rx_channel_regs__CNT_CH_DECODED
 
-    // reg - rx_channel_regs::CNT_CH_DESYNC
-    class rx_channel_regs__CNT_CH_DESYNC extends uvm_reg;
+    // reg - rx_channel_regs::CNT_CH_DROPPED
+    class rx_channel_regs__CNT_CH_DROPPED extends uvm_reg;
         rand uvm_reg_field value;
 
-        function new(string name = "rx_channel_regs__CNT_CH_DESYNC");
+        function new(string name = "rx_channel_regs__CNT_CH_DROPPED");
             super.new(name, 32, UVM_NO_COVERAGE);
         endfunction : new
 
@@ -194,22 +150,48 @@ package rx_channel_reg_model;
             this.value = new("value");
             this.value.configure(this, 32, 0, "RO", 1, 'h0, 1, 1, 0);
         endfunction : build
-    endclass : rx_channel_regs__CNT_CH_DESYNC
+    endclass : rx_channel_regs__CNT_CH_DROPPED
+
+    // reg - rx_channel_regs::CNT_CH_CRC_ERRORS
+    class rx_channel_regs__CNT_CH_CRC_ERRORS extends uvm_reg;
+        rand uvm_reg_field value;
+
+        function new(string name = "rx_channel_regs__CNT_CH_CRC_ERRORS");
+            super.new(name, 32, UVM_NO_COVERAGE);
+        endfunction : new
+
+        virtual function void build();
+            this.value = new("value");
+            this.value.configure(this, 32, 0, "RO", 1, 'h0, 1, 1, 0);
+        endfunction : build
+    endclass : rx_channel_regs__CNT_CH_CRC_ERRORS
+
+    // reg - rx_channel_regs::CNT_CH_INVALID_KEY
+    class rx_channel_regs__CNT_CH_INVALID_KEY extends uvm_reg;
+        rand uvm_reg_field value;
+
+        function new(string name = "rx_channel_regs__CNT_CH_INVALID_KEY");
+            super.new(name, 32, UVM_NO_COVERAGE);
+        endfunction : new
+
+        virtual function void build();
+            this.value = new("value");
+            this.value.configure(this, 32, 0, "RO", 1, 'h0, 1, 1, 0);
+        endfunction : build
+    endclass : rx_channel_regs__CNT_CH_INVALID_KEY
 
     // addrmap - rx_channel_regs
     class rx_channel_regs extends uvm_reg_block;
-        rand rx_channel_regs__CH_CTRL CH_CTRL;
+        rand rx_channel_regs__CH_CMD CH_CMD;
         rand rx_channel_regs__CH_STATUS CH_STATUS;
         rand rx_channel_regs__CH_INT_ENABLE CH_INT_ENABLE;
         rand rx_channel_regs__CH_INT_STATUS CH_INT_STATUS;
         rand rx_channel_regs__CH_TID_CFG CH_TID_CFG;
         rand rx_channel_regs__CH_MSI_VECTOR CH_MSI_VECTOR;
-        rand rx_channel_regs__CH_ACTIVE_CFG CH_ACTIVE_CFG;
-        rand rx_channel_regs__CH_DICT_STATUS CH_DICT_STATUS;
-        rand rx_channel_regs__CH_TIMEOUT CH_TIMEOUT;
-        rand rx_channel_regs__CNT_CH_CRC_ERRORS CNT_CH_CRC_ERRORS;
         rand rx_channel_regs__CNT_CH_DECODED CNT_CH_DECODED;
-        rand rx_channel_regs__CNT_CH_DESYNC CNT_CH_DESYNC;
+        rand rx_channel_regs__CNT_CH_DROPPED CNT_CH_DROPPED;
+        rand rx_channel_regs__CNT_CH_CRC_ERRORS CNT_CH_CRC_ERRORS;
+        rand rx_channel_regs__CNT_CH_INVALID_KEY CNT_CH_INVALID_KEY;
 
         function new(string name = "rx_channel_regs");
             super.new(name);
@@ -217,11 +199,11 @@ package rx_channel_reg_model;
 
         virtual function void build();
             this.default_map = create_map("reg_map", 0, 4, UVM_LITTLE_ENDIAN);
-            this.CH_CTRL = new("CH_CTRL");
-            this.CH_CTRL.configure(this);
+            this.CH_CMD = new("CH_CMD");
+            this.CH_CMD.configure(this);
 
-            this.CH_CTRL.build();
-            this.default_map.add_reg(this.CH_CTRL, 'h0);
+            this.CH_CMD.build();
+            this.default_map.add_reg(this.CH_CMD, 'h0);
             this.CH_STATUS = new("CH_STATUS");
             this.CH_STATUS.configure(this);
 
@@ -247,36 +229,26 @@ package rx_channel_reg_model;
 
             this.CH_MSI_VECTOR.build();
             this.default_map.add_reg(this.CH_MSI_VECTOR, 'h14);
-            this.CH_ACTIVE_CFG = new("CH_ACTIVE_CFG");
-            this.CH_ACTIVE_CFG.configure(this);
-
-            this.CH_ACTIVE_CFG.build();
-            this.default_map.add_reg(this.CH_ACTIVE_CFG, 'h18);
-            this.CH_DICT_STATUS = new("CH_DICT_STATUS");
-            this.CH_DICT_STATUS.configure(this);
-
-            this.CH_DICT_STATUS.build();
-            this.default_map.add_reg(this.CH_DICT_STATUS, 'h1c);
-            this.CH_TIMEOUT = new("CH_TIMEOUT");
-            this.CH_TIMEOUT.configure(this);
-
-            this.CH_TIMEOUT.build();
-            this.default_map.add_reg(this.CH_TIMEOUT, 'h20);
-            this.CNT_CH_CRC_ERRORS = new("CNT_CH_CRC_ERRORS");
-            this.CNT_CH_CRC_ERRORS.configure(this);
-
-            this.CNT_CH_CRC_ERRORS.build();
-            this.default_map.add_reg(this.CNT_CH_CRC_ERRORS, 'h24);
             this.CNT_CH_DECODED = new("CNT_CH_DECODED");
             this.CNT_CH_DECODED.configure(this);
 
             this.CNT_CH_DECODED.build();
-            this.default_map.add_reg(this.CNT_CH_DECODED, 'h28);
-            this.CNT_CH_DESYNC = new("CNT_CH_DESYNC");
-            this.CNT_CH_DESYNC.configure(this);
+            this.default_map.add_reg(this.CNT_CH_DECODED, 'h18);
+            this.CNT_CH_DROPPED = new("CNT_CH_DROPPED");
+            this.CNT_CH_DROPPED.configure(this);
 
-            this.CNT_CH_DESYNC.build();
-            this.default_map.add_reg(this.CNT_CH_DESYNC, 'h2c);
+            this.CNT_CH_DROPPED.build();
+            this.default_map.add_reg(this.CNT_CH_DROPPED, 'h1c);
+            this.CNT_CH_CRC_ERRORS = new("CNT_CH_CRC_ERRORS");
+            this.CNT_CH_CRC_ERRORS.configure(this);
+
+            this.CNT_CH_CRC_ERRORS.build();
+            this.default_map.add_reg(this.CNT_CH_CRC_ERRORS, 'h20);
+            this.CNT_CH_INVALID_KEY = new("CNT_CH_INVALID_KEY");
+            this.CNT_CH_INVALID_KEY.configure(this);
+
+            this.CNT_CH_INVALID_KEY.build();
+            this.default_map.add_reg(this.CNT_CH_INVALID_KEY, 'h24);
         endfunction : build
     endclass : rx_channel_regs
 

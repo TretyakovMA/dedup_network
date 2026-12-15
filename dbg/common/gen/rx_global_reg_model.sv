@@ -17,26 +17,63 @@ package rx_global_reg_model;
             this.rx_en = new("rx_en");
             this.rx_en.configure(this, 1, 0, "RW", 0, 'h0, 1, 1, 0);
             this.msi_en = new("msi_en");
-            this.msi_en.configure(this, 1, 3, "RW", 0, 'h0, 1, 1, 0);
+            this.msi_en.configure(this, 1, 1, "RW", 0, 'h0, 1, 1, 0);
         endfunction : build
     endclass : rx_global_regs__RX_GLOBAL_CTRL
 
+    // reg - rx_global_regs::RX_GLOBAL_CMD
+    class rx_global_regs__RX_GLOBAL_CMD extends uvm_reg;
+        rand uvm_reg_field global_soft_reset;
+        rand uvm_reg_field clr_global_counters;
+
+        function new(string name = "rx_global_regs__RX_GLOBAL_CMD");
+            super.new(name, 32, UVM_NO_COVERAGE);
+        endfunction : new
+
+        virtual function void build();
+            this.global_soft_reset = new("global_soft_reset");
+            this.global_soft_reset.configure(this, 1, 0, "WO", 1, 'h0, 1, 1, 0);
+            this.clr_global_counters = new("clr_global_counters");
+            this.clr_global_counters.configure(this, 1, 1, "WO", 1, 'h0, 1, 1, 0);
+        endfunction : build
+    endclass : rx_global_regs__RX_GLOBAL_CMD
+
     // reg - rx_global_regs::RX_GLOBAL_STATUS
     class rx_global_regs__RX_GLOBAL_STATUS extends uvm_reg;
-        rand uvm_reg_field any_irq_pending;
-        rand uvm_reg_field any_fifo_ovf;
+        rand uvm_reg_field irq_pending_mask;
+        rand uvm_reg_field frame_lost_mask;
+        rand uvm_reg_field crc_err_mask;
+        rand uvm_reg_field fifo_full_mask;
 
         function new(string name = "rx_global_regs__RX_GLOBAL_STATUS");
             super.new(name, 32, UVM_NO_COVERAGE);
         endfunction : new
 
         virtual function void build();
-            this.any_irq_pending = new("any_irq_pending");
-            this.any_irq_pending.configure(this, 1, 0, "RO", 1, 'h0, 1, 1, 0);
-            this.any_fifo_ovf = new("any_fifo_ovf");
-            this.any_fifo_ovf.configure(this, 1, 2, "RO", 1, 'h0, 1, 1, 0);
+            this.irq_pending_mask = new("irq_pending_mask");
+            this.irq_pending_mask.configure(this, 4, 0, "RO", 1, 'h0, 1, 1, 0);
+            this.frame_lost_mask = new("frame_lost_mask");
+            this.frame_lost_mask.configure(this, 4, 4, "RO", 1, 'h0, 1, 1, 0);
+            this.crc_err_mask = new("crc_err_mask");
+            this.crc_err_mask.configure(this, 4, 8, "RO", 1, 'h0, 1, 1, 0);
+            this.fifo_full_mask = new("fifo_full_mask");
+            this.fifo_full_mask.configure(this, 4, 12, "RO", 1, 'h0, 1, 1, 0);
         endfunction : build
     endclass : rx_global_regs__RX_GLOBAL_STATUS
+
+    // reg - rx_global_regs::RX_ACTIVE_CH_MASK
+    class rx_global_regs__RX_ACTIVE_CH_MASK extends uvm_reg;
+        rand uvm_reg_field ch_enable_mask;
+
+        function new(string name = "rx_global_regs__RX_ACTIVE_CH_MASK");
+            super.new(name, 32, UVM_NO_COVERAGE);
+        endfunction : new
+
+        virtual function void build();
+            this.ch_enable_mask = new("ch_enable_mask");
+            this.ch_enable_mask.configure(this, 4, 0, "RW", 0, 'h0, 1, 1, 0);
+        endfunction : build
+    endclass : rx_global_regs__RX_ACTIVE_CH_MASK
 
     // reg - rx_global_regs::RX_MSI_ADDR
     class rx_global_regs__RX_MSI_ADDR extends uvm_reg;
@@ -52,76 +89,11 @@ package rx_global_reg_model;
         endfunction : build
     endclass : rx_global_regs__RX_MSI_ADDR
 
-    // reg - rx_global_regs::RX_INT_ENABLE
-    class rx_global_regs__RX_INT_ENABLE extends uvm_reg;
-        rand uvm_reg_field any_channel_irq_en;
-        rand uvm_reg_field arb_error_en;
-
-        function new(string name = "rx_global_regs__RX_INT_ENABLE");
-            super.new(name, 32, UVM_NO_COVERAGE);
-        endfunction : new
-
-        virtual function void build();
-            this.any_channel_irq_en = new("any_channel_irq_en");
-            this.any_channel_irq_en.configure(this, 1, 0, "RW", 0, 'h0, 1, 1, 0);
-            this.arb_error_en = new("arb_error_en");
-            this.arb_error_en.configure(this, 1, 1, "RW", 0, 'h0, 1, 1, 0);
-        endfunction : build
-    endclass : rx_global_regs__RX_INT_ENABLE
-
-    // reg - rx_global_regs::RX_INT_STATUS
-    class rx_global_regs__RX_INT_STATUS extends uvm_reg;
-        rand uvm_reg_field any_channel_irq_stat;
-        rand uvm_reg_field arb_error_stat;
-
-        function new(string name = "rx_global_regs__RX_INT_STATUS");
-            super.new(name, 32, UVM_NO_COVERAGE);
-        endfunction : new
-
-        virtual function void build();
-            this.any_channel_irq_stat = new("any_channel_irq_stat");
-            this.any_channel_irq_stat.configure(this, 1, 0, "W1C", 1, 'h0, 1, 1, 0);
-            this.arb_error_stat = new("arb_error_stat");
-            this.arb_error_stat.configure(this, 1, 1, "W1C", 1, 'h0, 1, 1, 0);
-        endfunction : build
-    endclass : rx_global_regs__RX_INT_STATUS
-
-    // reg - rx_global_regs::RX_ACTIVE_CH_MASK
-    class rx_global_regs__RX_ACTIVE_CH_MASK extends uvm_reg;
-        rand uvm_reg_field ch_enable_mask;
-
-        function new(string name = "rx_global_regs__RX_ACTIVE_CH_MASK");
-            super.new(name, 32, UVM_NO_COVERAGE);
-        endfunction : new
-
-        virtual function void build();
-            this.ch_enable_mask = new("ch_enable_mask");
-            this.ch_enable_mask.configure(this, 4, 0, "RW", 0, 'hf, 1, 1, 0);
-        endfunction : build
-    endclass : rx_global_regs__RX_ACTIVE_CH_MASK
-
-    // reg - rx_global_regs::RX_ARBITER_CTRL
-    class rx_global_regs__RX_ARBITER_CTRL extends uvm_reg;
-        rand uvm_reg_field arb_mode;
-        rand uvm_reg_field burst_limit;
-
-        function new(string name = "rx_global_regs__RX_ARBITER_CTRL");
-            super.new(name, 32, UVM_NO_COVERAGE);
-        endfunction : new
-
-        virtual function void build();
-            this.arb_mode = new("arb_mode");
-            this.arb_mode.configure(this, 2, 0, "RO", 0, 'h0, 1, 1, 0);
-            this.burst_limit = new("burst_limit");
-            this.burst_limit.configure(this, 4, 2, "RO", 0, 'h1, 1, 1, 0);
-        endfunction : build
-    endclass : rx_global_regs__RX_ARBITER_CTRL
-
-    // reg - rx_global_regs::CNT_TOTAL_DECODED
-    class rx_global_regs__CNT_TOTAL_DECODED extends uvm_reg;
+    // reg - rx_global_regs::CNT_AXIS_OUT
+    class rx_global_regs__CNT_AXIS_OUT extends uvm_reg;
         rand uvm_reg_field value;
 
-        function new(string name = "rx_global_regs__CNT_TOTAL_DECODED");
+        function new(string name = "rx_global_regs__CNT_AXIS_OUT");
             super.new(name, 32, UVM_NO_COVERAGE);
         endfunction : new
 
@@ -129,18 +101,16 @@ package rx_global_reg_model;
             this.value = new("value");
             this.value.configure(this, 32, 0, "RO", 1, 'h0, 1, 1, 0);
         endfunction : build
-    endclass : rx_global_regs__CNT_TOTAL_DECODED
+    endclass : rx_global_regs__CNT_AXIS_OUT
 
     // addrmap - rx_global_regs
     class rx_global_regs extends uvm_reg_block;
         rand rx_global_regs__RX_GLOBAL_CTRL RX_GLOBAL_CTRL;
+        rand rx_global_regs__RX_GLOBAL_CMD RX_GLOBAL_CMD;
         rand rx_global_regs__RX_GLOBAL_STATUS RX_GLOBAL_STATUS;
-        rand rx_global_regs__RX_MSI_ADDR RX_MSI_ADDR;
-        rand rx_global_regs__RX_INT_ENABLE RX_INT_ENABLE;
-        rand rx_global_regs__RX_INT_STATUS RX_INT_STATUS;
         rand rx_global_regs__RX_ACTIVE_CH_MASK RX_ACTIVE_CH_MASK;
-        rand rx_global_regs__RX_ARBITER_CTRL RX_ARBITER_CTRL;
-        rand rx_global_regs__CNT_TOTAL_DECODED CNT_TOTAL_DECODED;
+        rand rx_global_regs__RX_MSI_ADDR RX_MSI_ADDR;
+        rand rx_global_regs__CNT_AXIS_OUT CNT_AXIS_OUT;
 
         function new(string name = "rx_global_regs");
             super.new(name);
@@ -153,41 +123,31 @@ package rx_global_reg_model;
 
             this.RX_GLOBAL_CTRL.build();
             this.default_map.add_reg(this.RX_GLOBAL_CTRL, 'h0);
+            this.RX_GLOBAL_CMD = new("RX_GLOBAL_CMD");
+            this.RX_GLOBAL_CMD.configure(this);
+
+            this.RX_GLOBAL_CMD.build();
+            this.default_map.add_reg(this.RX_GLOBAL_CMD, 'h4);
             this.RX_GLOBAL_STATUS = new("RX_GLOBAL_STATUS");
             this.RX_GLOBAL_STATUS.configure(this);
 
             this.RX_GLOBAL_STATUS.build();
-            this.default_map.add_reg(this.RX_GLOBAL_STATUS, 'h4);
-            this.RX_MSI_ADDR = new("RX_MSI_ADDR");
-            this.RX_MSI_ADDR.configure(this);
-
-            this.RX_MSI_ADDR.build();
-            this.default_map.add_reg(this.RX_MSI_ADDR, 'h8);
-            this.RX_INT_ENABLE = new("RX_INT_ENABLE");
-            this.RX_INT_ENABLE.configure(this);
-
-            this.RX_INT_ENABLE.build();
-            this.default_map.add_reg(this.RX_INT_ENABLE, 'hc);
-            this.RX_INT_STATUS = new("RX_INT_STATUS");
-            this.RX_INT_STATUS.configure(this);
-
-            this.RX_INT_STATUS.build();
-            this.default_map.add_reg(this.RX_INT_STATUS, 'h10);
+            this.default_map.add_reg(this.RX_GLOBAL_STATUS, 'h8);
             this.RX_ACTIVE_CH_MASK = new("RX_ACTIVE_CH_MASK");
             this.RX_ACTIVE_CH_MASK.configure(this);
 
             this.RX_ACTIVE_CH_MASK.build();
-            this.default_map.add_reg(this.RX_ACTIVE_CH_MASK, 'h14);
-            this.RX_ARBITER_CTRL = new("RX_ARBITER_CTRL");
-            this.RX_ARBITER_CTRL.configure(this);
+            this.default_map.add_reg(this.RX_ACTIVE_CH_MASK, 'hc);
+            this.RX_MSI_ADDR = new("RX_MSI_ADDR");
+            this.RX_MSI_ADDR.configure(this);
 
-            this.RX_ARBITER_CTRL.build();
-            this.default_map.add_reg(this.RX_ARBITER_CTRL, 'h18);
-            this.CNT_TOTAL_DECODED = new("CNT_TOTAL_DECODED");
-            this.CNT_TOTAL_DECODED.configure(this);
+            this.RX_MSI_ADDR.build();
+            this.default_map.add_reg(this.RX_MSI_ADDR, 'h10);
+            this.CNT_AXIS_OUT = new("CNT_AXIS_OUT");
+            this.CNT_AXIS_OUT.configure(this);
 
-            this.CNT_TOTAL_DECODED.build();
-            this.default_map.add_reg(this.CNT_TOTAL_DECODED, 'h1c);
+            this.CNT_AXIS_OUT.build();
+            this.default_map.add_reg(this.CNT_AXIS_OUT, 'h14);
         endfunction : build
     endclass : rx_global_regs
 
