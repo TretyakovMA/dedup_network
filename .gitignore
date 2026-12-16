@@ -6,6 +6,7 @@
 *.dll
 *.vstf
 docs/report/пример_*
+docs/report/Указания по оформлению ВКР.pdf
 transcript
 work/
 rtl_work/
