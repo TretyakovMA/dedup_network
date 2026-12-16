@@ -1,129 +1,93 @@
 `ifndef SPI_DRIVER
 `define SPI_DRIVER
-class spi_driver extends uvm_driver #(spi_transaction);
-    `uvm_component_utils(spi_driver)
+class spi_driver #(int NUM_SLAVES = 1) extends uvm_driver #(spi_transaction);
+    `uvm_component_param_utils(spi_driver #(NUM_SLAVES))
+    `uvm_analysis_imp_decl(_rsp)
+
+    uvm_analysis_imp_rsp #(spi_transaction, spi_driver #(NUM_SLAVES)) rsp_ap;
+    virtual spi_interface #(NUM_SLAVES).driver vif;
+    spi_config cfg;
+    local realtime sclk_half_period;
+    local spi_transaction transaction, response;
 
     function new(string name, uvm_component parent);
         super.new(name, parent);
-    endfunction: new
-
-    `uvm_analysis_imp_decl(_rsp)
-    uvm_analysis_imp_rsp#(spi_transaction, spi_driver) rsp_ap;
-
-    virtual spi_interface.driver  vif;
-    spi_transaction        transaction;
-    spi_config             cfg;
-    realtime               sclk_half_period;
+    endfunction
 
     function void build_phase(uvm_phase phase);
         super.build_phase(phase);
         rsp_ap = new("rsp_ap", this);
     endfunction
 
-
-    task wait_initial_reset();
-        @(posedge vif.clk iff vif.rst_n == 1);
-    endtask: wait_initial_reset
-
-    task edge_sck();
-        if(cfg.cpol)
-            @(posedge vif.sclk);
-        else
-            @(negedge vif.sclk);
-    endtask: edge_sck
-
-    task wait_sck_delay();
-        if(cfg.cpha) begin
-            #(sclk_half_period);
-        end
-    endtask: wait_sck_delay
-
-
-    function void write_rsp(spi_transaction rsp);
-        `uvm_info(get_type_name(), {"get rsp_tr: ", rsp.convert2string()}, UVM_FULL)
-
-        rsp.set_id_info(transaction);
-        seq_item_port.item_done(rsp);
-    endfunction: write_rsp
-
-    
-
-    task generate_sclk();
-        for(int i = 0; i < 8; i++) begin
-            #(sclk_half_period);
-            vif.sclk <= ~vif.sclk;
-            #(sclk_half_period);
-            vif.sclk <= ~vif.sclk;
-        end
-    endtask: generate_sclk
-
-    task drive_byte(bit[7:0] data);
-        foreach(data[i]) begin
-            vif.mosi <= data[i];
-            `uvm_info(get_name(), {$sformatf("Set signal:mosi = %b, i = %d", data[i], i)}, UVM_HIGH)
-            edge_sck();
-            wait_sck_delay();
-        end
-    endtask: drive_byte
-
-    task send_byte(bit[7:0] data);
-        fork
-            drive_byte(data);
-            generate_sclk();
-        join
-    endtask
-
-
-
-    // Основная задача для отправки данных через интерфейс
-    task drive_transaction(spi_transaction tr);
-        vif.cs_n <= 0;
-        send_byte({tr.addr, tr.op});
-        send_byte({tr.data});
-        vif.cs_n <= 1; 
-        #(sclk_half_period);
-    endtask: drive_transaction
-
-
-
-
-
-
     function void connect_phase(uvm_phase phase);
         super.connect_phase(phase);
-        if(!uvm_config_db#(virtual spi_interface.driver)::get(this, "", "vif", vif))
-            `uvm_fatal(get_name(), "Faild to get interface")
-            
-    endfunction: connect_phase
+        if (!uvm_config_db #(virtual spi_interface #(NUM_SLAVES).driver)::get(this, "", "vif", vif))
+            `uvm_fatal(get_name(), "Missing SPI driver interface")
+    endfunction
+
+    function void write_rsp(spi_transaction rsp);
+        if (transaction == null || transaction.op != spi_transaction::READ ||
+            rsp.slave_id != transaction.slave_id || rsp.addr != transaction.addr || response != null)
+            `uvm_fatal(get_name(), {"Unexpected SPI response: ", rsp.convert2string()})
+        response = rsp.clone_me();
+    endfunction
+
+    task send_byte(bit [7:0] data);
+        foreach (data[i]) begin
+            if (!cfg.cpha) vif.mosi <= data[i];
+            #(sclk_half_period);
+            vif.sclk <= !cfg.cpol;
+            if (cfg.cpha) vif.mosi <= data[i];
+            #(sclk_half_period);
+            vif.sclk <= cfg.cpol;
+        end
+    endtask
 
     task reset_phase(uvm_phase phase);
-        super.reset_phase(phase);
         vif.mosi = 0;
-        vif.cs_n = 1;
-        vif.sclk = 0;
-    endtask: reset_phase
-
-    
-
-
+        vif.cs_n = '1;
+        vif.sclk = cfg.cpol;
+    endtask
 
     task run_phase(uvm_phase phase);
-        
-        wait_initial_reset();
         sclk_half_period = cfg.get_sclk_half_period();
-
         forever begin
             seq_item_port.get_next_item(transaction);
-            drive_transaction(transaction);
-            `uvm_info(get_name(), {"Send transaction: ", transaction.convert2string()}, UVM_HIGH)
-    
-            if(transaction.op == spi_transaction::WRITE) begin
-                seq_item_port.item_done(transaction);
+            if (transaction.slave_id >= NUM_SLAVES)
+                `uvm_fatal(get_name(), $sformatf("Invalid SPI slave_id %0d for %0d slaves",
+                                               transaction.slave_id, NUM_SLAVES))
+
+            // Сброс соседнего TX не должен прерывать текущий обмен.
+            wait (vif.rst_n[transaction.slave_id] === 1'b1);
+            response = null;
+            fork
+                begin
+                    vif.cs_n <= ~(NUM_SLAVES'(1) << transaction.slave_id);
+                    send_byte({transaction.addr, transaction.op});
+                    send_byte(transaction.data);
+                    // Дождаться последнего изменения SCLK до снятия CS.
+                    @(vif.sclk);
+                end
+                @(negedge vif.rst_n[transaction.slave_id]);
+            join_any
+            disable fork;
+            vif.cs_n <= '1;
+            vif.sclk <= cfg.cpol;
+            if (vif.rst_n[transaction.slave_id] !== 1'b1) begin
+                response = transaction.clone_me();
+                response.aborted = 1;
             end
+            else if (transaction.op == spi_transaction::WRITE)
+                response = transaction.clone_me();
+
+            // Монитор завершает чтение до следующего запроса на общей шине.
+            #(sclk_half_period);
+            if (response == null)
+                `uvm_fatal(get_name(), {"Missing SPI response: ", transaction.convert2string()})
+            response.set_id_info(transaction);
+            seq_item_port.item_done(response);
+            transaction = null;
         end
-        
-    endtask: run_phase
-
-
+    endtask
 endclass
 `endif

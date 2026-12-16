@@ -9,7 +9,7 @@ class tx_env extends uvm_env;
 
     typedef uvm_reg_predictor #(spi_transaction) spi_predictor;
 
-    spi_agent          spi_agent_h;
+    spi_agent #(1)     spi_agent_h;
     sdr_agent          sdr_agent_h;
     i2c_agent          i2c_agent_h;
     
@@ -33,7 +33,7 @@ class tx_env extends uvm_env;
         uvm_config_db #(spi_config)::set(this, "spi_agent_h",  "spi_config", cfg.spi_agent_cfg);
         uvm_config_db #(agent_config)::set(this, "sdr_agent_h",  "cfg", cfg.sdr_agent_cfg);
         uvm_config_db #(i2c_config)::set(this, "i2c_agent_h", "cfg", cfg.i2c_agent_cfg);
-        spi_agent_h   = spi_agent::type_id::create("spi_agent_h", this);
+        spi_agent_h   = spi_agent #(1)::type_id::create("spi_agent_h", this);
         sdr_agent_h   = sdr_agent::type_id::create("sdr_agent_h", this);
         i2c_agent_h   = i2c_agent::type_id::create("i2c_agent_h", this);
 

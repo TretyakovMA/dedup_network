@@ -19,3 +19,4 @@ $(COMMON_PATH)/uvc/spi_agent/spi_agent_pkg.sv
 $(TB_TOP_PATH)/spi_irq_check_if.sv
 $(TB_TOP_PATH)/pkgs/spi_pkg.sv
 $(TB_TOP_PATH)/spi_tx_regs_wrapper_tb_top.sv
+$(TB_TOP_PATH)/spi_multi_tb.sv

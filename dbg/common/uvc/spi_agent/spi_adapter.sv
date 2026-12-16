@@ -3,6 +3,9 @@
 class spi_adapter extends uvm_reg_adapter;
     `uvm_object_utils(spi_adapter)
 
+    // У каждой карты регистров свой адаптер и общий SPI sequencer.
+    int unsigned slave_id;
+
     function new(string name = "spi_adapter");
         super.new(name);
         supports_byte_enable = 0;
@@ -15,6 +18,7 @@ class spi_adapter extends uvm_reg_adapter;
         spi_transaction tr;
         tr = spi_transaction::type_id::create("tr");
 
+        tr.slave_id = slave_id;
         tr.addr = rw.addr;
         tr.op   = (rw.kind == UVM_WRITE) ? spi_transaction::WRITE : spi_transaction::READ;
 
@@ -34,9 +38,9 @@ class spi_adapter extends uvm_reg_adapter;
         rw.addr = tr.addr;
 
         rw.data = tr.data;
+        rw.status = (tr.aborted || tr.slave_id != slave_id) ? UVM_NOT_OK : UVM_IS_OK;
         `uvm_info (get_type_name(), {"Get transaction:\n", tr.convert2string()}, UVM_FULL)
         `uvm_info (get_type_name(), $sformatf("bus2reg: addr=0x%0h data=0x%0h kind=%s status=%s", rw.addr, rw.data, rw.kind.name(), rw.status.name()), UVM_FULL)
-        rw.status = UVM_IS_OK;
     endfunction: bus2reg
 endclass
 `endif

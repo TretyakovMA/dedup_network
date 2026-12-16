@@ -24,7 +24,7 @@ class spi_env extends uvm_env;
     function void build_phase(uvm_phase phase);
         super.build_phase(phase);
 
-        agent       = spi_agent::type_id::create("spi_agent", this);
+        agent       = spi_agent #()::type_id::create("spi_agent", this);
         
         predictor   = spi_predictor::type_id::create("predictor", this);
         adapter     = spi_adapter::type_id::create("adapter", this);
