@@ -3,7 +3,7 @@
 class i2c_agent extends uvm_agent;
     `uvm_component_utils(i2c_agent)
 
-    agent_config  cfg;
+    i2c_config    cfg;
     i2c_monitor   monitor;
     i2c_driver    driver;
     i2c_sequencer sequencer;
@@ -14,13 +14,15 @@ class i2c_agent extends uvm_agent;
 
     function void build_phase(uvm_phase phase);
         super.build_phase(phase);
-        if (!uvm_config_db#(agent_config)::get(this, "", "cfg", cfg))
+        if (!uvm_config_db#(i2c_config)::get(this, "", "cfg", cfg))
             `uvm_fatal(get_name(), "Failed to get I2C agent configuration")
         is_active = cfg.is_active;
         monitor = i2c_monitor::type_id::create("monitor", this);
+        monitor.cfg = cfg;
         if (get_is_active() == UVM_ACTIVE) begin
-            driver = i2c_driver::type_id::create("driver", this);
-            sequencer = i2c_sequencer::type_id::create("sequencer", this);
+            driver     = i2c_driver::type_id::create("driver", this);
+            sequencer  = i2c_sequencer::type_id::create("sequencer", this);
+            driver.cfg = cfg;
         end
     endfunction
 

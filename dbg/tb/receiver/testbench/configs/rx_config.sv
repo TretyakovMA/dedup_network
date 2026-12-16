@@ -4,8 +4,8 @@ class rx_config extends uvm_object;
     `uvm_object_utils(rx_config)
 
     rand rx_ch_config   ch_cfg[`NUM_CHANNELS];
-    agent_config        axis_agent_cfg;
-    agent_config        iolink_agent_cfg;
+    axis_config         axis_agent_cfg;
+    iolink_config       iolink_agent_cfg;
 
     clock_uvc_config    clk_cfg;
     reset_uvc_config    rst_cfg;
@@ -24,8 +24,8 @@ class rx_config extends uvm_object;
             ch_cfg[i].tid_val = i;
             ch_cfg[i].msi_data_payload = i;
         end
-        axis_agent_cfg   = agent_config::type_id::create("axis_agent_cfg");
-        iolink_agent_cfg = agent_config::type_id::create("iolink_agent_cfg");
+        axis_agent_cfg   = axis_config::type_id::create("axis_agent_cfg");
+        iolink_agent_cfg = iolink_config::type_id::create("iolink_agent_cfg");
     endfunction
 
     function bit [31:0] get_global_ctrl_value();

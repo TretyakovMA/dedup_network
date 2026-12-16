@@ -2,7 +2,6 @@
 `define TX_PKG
 
 `include "interfaces/sdr_interface.sv"
-`include "interfaces/i2c_interface.sv"
 
 package tx_pkg;
     timeunit 1ns;
@@ -15,6 +14,7 @@ package tx_pkg;
     import clock_uvc_pkg::*;
     import reset_uvc_pkg::*;
     import spi_agent_pkg::*;
+    import i2c_agent_pkg::*;
 
     import tdl_tx_pkg::*;
     import tx_hash_ref_pkg::ref_hash;
@@ -30,19 +30,12 @@ package tx_pkg;
     // items
     `include "items/sdr_transaction.sv"
     `include "items/sdr_ready_item.sv"
-    `include "items/i2c_transaction.sv"
-    `include "items/i2c_transfer_item.sv"
     
     // agents
     `include "agents/sdr_agent/sdr_sequencer.sv"
     `include "agents/sdr_agent/sdr_driver.sv"
     `include "agents/sdr_agent/sdr_monitor.sv"
     `include "agents/sdr_agent/sdr_agent.sv"
-
-    `include "agents/i2c_agent/i2c_sequencer.sv"
-    `include "agents/i2c_agent/i2c_monitor.sv"
-    `include "agents/i2c_agent/i2c_driver.sv"
-    `include "agents/i2c_agent/i2c_agent.sv"
 
     // Reference policies
     `include "scoreboard/policies/tx_dedup_policy.sv"

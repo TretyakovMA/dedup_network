@@ -4,7 +4,7 @@ class i2c_driver extends uvm_driver #(i2c_transfer_item);
     `uvm_component_utils(i2c_driver)
 
     virtual i2c_interface.driver vif;
-    tx_config cfg;
+    i2c_config cfg;
     i2c_transfer_item item;
 
     function new(string name, uvm_component parent);
@@ -15,8 +15,6 @@ class i2c_driver extends uvm_driver #(i2c_transfer_item);
         super.connect_phase(phase);
         if (!uvm_config_db#(virtual i2c_interface.driver)::get(this, "", "vif", vif))
             `uvm_fatal(get_name(), "Failed to get I2C driver interface")
-        if (!uvm_config_db#(tx_config)::get(this, "", "tx_config", cfg) || cfg == null)
-            `uvm_fatal(get_name(), "Failed to get TX configuration")
     endfunction
 
     task stretch_scl();
@@ -24,8 +22,8 @@ class i2c_driver extends uvm_driver #(i2c_transfer_item);
             @(negedge vif.scl);
             vif.scl_drv <= 1'b0;
 
-            if(cfg.enable_drive_timeout)
-                #($urandom_range(cfg.get_i2c_timeout_time() * 1.05));
+            if(cfg.enable_drive_timeout && $urandom_range(99) < 5)
+                #(cfg.get_i2c_timeout_time() * 1.5);
             else
                 #($urandom_range(cfg.get_scl_period() * 2));
 
@@ -61,6 +59,9 @@ class i2c_driver extends uvm_driver #(i2c_transfer_item);
     endtask
 
     task reset_phase(uvm_phase phase);
+        if(cfg == null) begin
+            `uvm_fatal(get_name(), "I2C driver configuration is null")
+        end
         vif.sda_drv = 1'b1;
         vif.scl_drv = 1'b1;
     endtask

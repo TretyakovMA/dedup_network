@@ -27,8 +27,10 @@ class rx_base_test extends uvm_test;
         if (!uvm_config_db #(reset_uvc_config)::get(this, "", "rst_config", cfg.rst_cfg))
             `uvm_fatal(get_name(), "Failed to get reset config")
 
-        foreach (cfg.ch_cfg[i])
+        foreach (cfg.ch_cfg[i]) begin
             cfg.ch_cfg[i].clk_period = cfg.clk_cfg.get_period();
+            cfg.ch_cfg[i].sdr_agent_cfg.clk_period = cfg.clk_cfg.get_period();
+        end
         setup_rx_config();
 
         uvm_config_db #(rx_config)::set(null, "*", "rx_config", cfg);

@@ -9,7 +9,7 @@ class i2c_monitor extends uvm_monitor;
     
     i2c_transaction   tr;
     i2c_transfer_item transfer;
-    tx_config         cfg;
+    i2c_config        cfg;
     bit               is_repeated_start;
 
     function new(string name, uvm_component parent);
@@ -27,8 +27,6 @@ class i2c_monitor extends uvm_monitor;
 
         if (!uvm_config_db#(virtual i2c_interface.monitor)::get(this, "", "vif", vif))
             `uvm_fatal(get_name(), "Failed to get I2C monitor interface")
-        if (!uvm_config_db#(tx_config)::get(this, "", "tx_config", cfg) || cfg == null)
-            `uvm_fatal(get_name(), "Failed to get TX configuration")
     endfunction
 
     task wait_start();
@@ -162,6 +160,10 @@ class i2c_monitor extends uvm_monitor;
     task run_phase(uvm_phase phase);
         super.run_phase(phase);
 
+        if(cfg == null) begin
+            `uvm_fatal(get_name(), "I2C configuration not set in uvm_config_db")
+        end
+        
         forever begin
             wait_reset_deasserted();
             fork

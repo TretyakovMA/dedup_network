@@ -21,10 +21,14 @@ $(RTL_PATH)/receiver/tdl_rx_top.sv
 +incdir+$(COMMON_PATH)/uvc/report_server
 +incdir+$(COMMON_PATH)/uvc/clock_uvc
 +incdir+$(COMMON_PATH)/uvc/reset_uvc
++incdir+$(COMMON_PATH)/uvc/axis_agent
++incdir+$(COMMON_PATH)/uvc/iolink_agent
 $(COMMON_PATH)/gen/rx_global_reg_model.sv
 $(COMMON_PATH)/gen/rx_channel_reg_model.sv
 $(COMMON_PATH)/uvc/clock_uvc/clock_uvc_pkg.sv
 $(COMMON_PATH)/uvc/reset_uvc/reset_uvc_pkg.sv
+$(COMMON_PATH)/uvc/axis_agent/axis_agent_pkg.sv
+$(COMMON_PATH)/uvc/iolink_agent/iolink_agent_pkg.sv
 
 // tb
 $(TB_TOP_PATH)/pkgs/rx_pkg.sv

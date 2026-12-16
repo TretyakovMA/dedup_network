@@ -3,7 +3,7 @@
 class rx_ch_config extends uvm_object;
     `uvm_object_utils(rx_ch_config)
 
-    agent_config    sdr_agent_cfg;
+    sdr_config      sdr_agent_cfg;
     realtime        clk_period;
     sdr_speed_t     sdr_speed   = SLOW;
     rand bit [15:0] sdr_clk_div = 16'h0000;
@@ -17,7 +17,7 @@ class rx_ch_config extends uvm_object;
 
     function new(string name = "rx_ch_config");
         super.new(name);
-        sdr_agent_cfg = agent_config::type_id::create("sdr_agent_cfg");
+        sdr_agent_cfg = sdr_config::type_id::create("sdr_agent_cfg");
     endfunction
 
     constraint sdr_clk_div_c {
@@ -32,6 +32,10 @@ class rx_ch_config extends uvm_object;
         else
             sdr_clk_div inside {[16'd3:16'd15]};
     }
+
+    function void post_randomize();
+        sdr_agent_cfg.sdr_clk_div = sdr_clk_div;
+    endfunction
 
     function bit [31:0] get_ch_int_enable_value();
         return {28'b0, frame_lost_en, invalid_key_en, key_oor_en, crc_err_en};

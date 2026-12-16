@@ -41,10 +41,12 @@ $(RTL_PATH)/transmitter/tdl_tx_top.sv
 +incdir+$(COMMON_PATH)/uvc/clock_uvc
 +incdir+$(COMMON_PATH)/uvc/reset_uvc
 +incdir+$(COMMON_PATH)/uvc/spi_agent
++incdir+$(COMMON_PATH)/uvc/i2c_agent
 $(COMMON_PATH)/gen/tx_reg_model.sv
 $(COMMON_PATH)/uvc/clock_uvc/clock_uvc_pkg.sv
 $(COMMON_PATH)/uvc/reset_uvc/reset_uvc_pkg.sv
 $(COMMON_PATH)/uvc/spi_agent/spi_agent_pkg.sv
+$(COMMON_PATH)/uvc/i2c_agent/i2c_agent_pkg.sv
 
 // tb
 $(COMMON_PATH)/models/tx_hash_ref_pkg.sv

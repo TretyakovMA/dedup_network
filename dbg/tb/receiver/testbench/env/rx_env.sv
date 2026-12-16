@@ -40,8 +40,8 @@ class rx_env extends uvm_env;
         clk_agent.cfg = cfg.clk_cfg;
         rst_agent.cfg = cfg.rst_cfg;
 
-        uvm_config_db #(agent_config)::set(this, "axis_agent_h", "cfg", cfg.axis_agent_cfg);
-        uvm_config_db #(agent_config)::set(this, "iolink_agent_h", "cfg", cfg.iolink_agent_cfg);
+        uvm_config_db #(axis_config)::set(this, "axis_agent_h", "cfg", cfg.axis_agent_cfg);
+        uvm_config_db #(iolink_config)::set(this, "iolink_agent_h", "cfg", cfg.iolink_agent_cfg);
         axis_agent_h   = axis_agent::type_id::create("axis_agent_h", this);
         iolink_agent_h = iolink_agent::type_id::create("iolink_agent_h", this);
         scoreboard     = rx_scoreboard::type_id::create("scoreboard", this);
@@ -57,10 +57,10 @@ class rx_env extends uvm_env;
             build_channel(i);
     endfunction
 
-    local function void build_channel(int unsigned i);
+    function void build_channel(int unsigned i);
         string agent_name = $sformatf("sdr_agent_h[%0d]", i);
         string block_name = $sformatf("channel_reg_block_%0d", i);
-        uvm_config_db #(agent_config)::set(this, agent_name, "cfg", cfg.ch_cfg[i].sdr_agent_cfg);
+        uvm_config_db #(sdr_config)::set(this, agent_name, "cfg", cfg.ch_cfg[i].sdr_agent_cfg);
         sdr_agent_h[i] = sdr_agent::type_id::create(agent_name, this);
         sdr_agent_h[i].num_channel = i;
 

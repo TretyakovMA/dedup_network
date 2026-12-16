@@ -11,12 +11,12 @@ class axis_agent extends uvm_agent;
     axis_monitor   monitor;
     axis_driver    driver;
 
-    agent_config   cfg;
+    axis_config    cfg;
 
     function void build_phase(uvm_phase phase);
         super.build_phase(phase);
 
-        if(!uvm_config_db#(agent_config)::get(this, "", "cfg", cfg))
+        if(!uvm_config_db#(axis_config)::get(this, "", "cfg", cfg))
             `uvm_fatal(get_name(), "Failed to get agent configuration")
         
         if(cfg.is_active == UVM_ACTIVE) begin

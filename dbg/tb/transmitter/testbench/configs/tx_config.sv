@@ -4,7 +4,7 @@ class tx_config extends uvm_object;
     `uvm_object_utils(tx_config)
 
     agent_config        sdr_agent_cfg;
-    agent_config        i2c_agent_cfg;
+    i2c_config          i2c_agent_cfg;
     spi_config          spi_agent_cfg;
 
     clock_uvc_config    clk_cfg;
@@ -37,8 +37,8 @@ class tx_config extends uvm_object;
 
     rand bit [6:0]      i2c_sensor_addrs[]   = '{7'h48};
     rand bit [7:0]      i2c_poll_period      = 8'h14;
-    bit[15:0]           i2c_clk_div          = 16'h00f9;
-    bit [7:0]           i2c_timeout          = 8'h40;
+    //bit[15:0]           i2c_clk_div          = 16'h00f9;
+    //bit [7:0]           i2c_timeout          = 8'h40;
     bit                 i2c_en               = 1'b0;
     bit                 i2c_fast_debug       = 1'b0;
     bit                 enable_drive_nack    = 1'b0;
@@ -107,8 +107,12 @@ class tx_config extends uvm_object;
         super.new(name);
 
         sdr_agent_cfg  = agent_config::type_id::create("sdr_agent_cfg");
-        i2c_agent_cfg  = agent_config::type_id::create("i2c_agent_cfg");
+        i2c_agent_cfg  = i2c_config::type_id::create("i2c_agent_cfg");
         spi_agent_cfg  = spi_config::type_id::create("spi_agent_cfg");
+    endfunction
+
+    function void post_randomize();
+        i2c_agent_cfg.i2c_sensor_addrs = i2c_sensor_addrs;
     endfunction
 
     // Clock periods are expressed in ns, as in clock_uvc_config.
@@ -134,16 +138,6 @@ class tx_config extends uvm_object;
 
     function realtime get_sdr_period();
         return 2.0 * get_sdr_half_period();
-    endfunction
-
-    function realtime get_scl_period();
-        int unsigned effective_div = (i2c_clk_div < 16'd64) ? 64 : int'(i2c_clk_div);
-        return 2.0 * (effective_div + 1) * get_clk_period();
-    endfunction
-
-    function realtime get_i2c_timeout_time();
-        int unsigned timeout_periods = (i2c_timeout == 0) ? 1 : int'(i2c_timeout);
-        return timeout_periods * get_scl_period();
     endfunction
 
     function bit [7:0] get_ctrl_reg_value();
@@ -182,7 +176,7 @@ class tx_config extends uvm_object;
                       get_sclk_period(), spi_agent_cfg.prer, spi_agent_cfg.cpol, spi_agent_cfg.cpha),
             $sformatf({"\n  I2C:      i2c_en=%0b  enable_drive_nack=%0b  enable_stretch_scl=%0b",
                        "  poll_period=%0d (10 ms units)  timeout_scl=%0d  sensors=%0d%s"},
-                      i2c_en, enable_drive_nack, enable_stretch_scl, i2c_poll_period, i2c_timeout,
+                      i2c_en, enable_drive_nack, i2c_agent_cfg.enable_stretch_scl, i2c_poll_period, i2c_agent_cfg.i2c_timeout,
                       i2c_sensor_addrs.size(), i2c_slots),
             $sformatf("\n  Policy:   algo=%s  slru_thresh_mode=%s  slru_thresh=%0d",
                       algo_sel.name(), slru_thresh_mode.name(), slru_thresh),

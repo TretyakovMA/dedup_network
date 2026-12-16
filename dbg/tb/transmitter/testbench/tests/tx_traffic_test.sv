@@ -80,9 +80,9 @@ class tx_traffic_test extends tx_base_test;
             cfg.refresh_en = 1;
             cfg.refresh_period = 2'b01; // P=8
         end
-        cfg.enable_drive_nack    = $test$plusargs("DRIVE_NACK");
-        cfg.enable_stretch_scl   = $test$plusargs("STRETCH_SCL");
-        cfg.enable_drive_timeout = $test$plusargs("DRIVE_TIMEOUT");
+        cfg.enable_drive_nack                  = $test$plusargs("DRIVE_NACK");
+        cfg.i2c_agent_cfg.enable_stretch_scl   = $test$plusargs("STRETCH_SCL");
+        cfg.i2c_agent_cfg.enable_drive_timeout = $test$plusargs("DRIVE_TIMEOUT");
         if(!cfg.randomize() with {
             i2c_sensor_addrs.size() == 4;
             irq_fifo_overflow_en    == 0;

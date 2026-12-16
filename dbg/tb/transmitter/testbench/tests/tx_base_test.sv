@@ -31,6 +31,7 @@ class tx_base_test extends uvm_test;
 
         cfg.spi_agent_cfg.clk_period = cfg.clk_cfg.get_period();
         cfg.spi_agent_cfg.prer = 8;
+        cfg.i2c_agent_cfg.clk_period = cfg.clk_cfg.get_period();
         setup_tx_config();
         uvm_config_db #(tx_config)::set(null, "*", "tx_config", cfg);
         env = tx_env::type_id::create("env", this);

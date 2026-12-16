@@ -9,7 +9,7 @@ class iolink_agent extends uvm_agent;
     iolink_driver    driver;
     iolink_sequencer sequencer;
 
-    agent_config     cfg;
+    iolink_config    cfg;
 
     function new(string name = "iolink_agent", uvm_component parent = null);
         super.new(name, parent);
@@ -17,7 +17,7 @@ class iolink_agent extends uvm_agent;
 
     function void build_phase(uvm_phase phase);
         super.build_phase(phase);
-        if (!uvm_config_db #(agent_config)::get(this, "", "cfg", cfg) || cfg == null)
+        if (!uvm_config_db #(iolink_config)::get(this, "", "cfg", cfg) || cfg == null)
             `uvm_fatal(get_type_name(), "Failed to get IO-Link agent configuration")
 
         is_active = cfg.is_active;
