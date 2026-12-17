@@ -3,6 +3,7 @@
 interface spi_interface #(
     parameter int NUM_SLAVES = 1
 ) (
+    // Драйвер и мониторы выбирают домен по номеру активного CS.
     input logic [NUM_SLAVES-1:0] clk,
     input logic [NUM_SLAVES-1:0] rst_n
 );

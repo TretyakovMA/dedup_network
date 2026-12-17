@@ -41,7 +41,7 @@ class i2c_driver extends uvm_driver #(i2c_transfer_item);
     
     task drive_ack(i2c_transfer_item item);
         vif.sda_drv <= item.ack;
-        `uvm_info(get_type_name(), $sformatf("Drive %s", item.ack.name()), UVM_LOW)
+        `uvm_info(get_type_name(), $sformatf("Drive %s", item.ack.name()), UVM_HIGH)
         @(negedge vif.scl);
         vif.sda_drv <= 1'b1;
     endtask

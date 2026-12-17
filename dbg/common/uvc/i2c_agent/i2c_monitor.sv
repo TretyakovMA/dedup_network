@@ -49,7 +49,7 @@ class i2c_monitor extends uvm_monitor;
         @(posedge vif.scl);
         ack = i2c_ack_t'(vif.sda);
         if(ack == NACK) begin
-            `uvm_info(get_type_name(), "Detected NACK", UVM_LOW)
+            `uvm_info(get_type_name(), "Detected NACK", UVM_HIGH)
         end
         @(negedge vif.scl);
     endtask
