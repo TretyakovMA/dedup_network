@@ -24,6 +24,15 @@ class tx_ref_model extends uvm_component;
     bit             i2c_nack_irq_en;
     bit             i2c_nack_irq;
 
+    typedef struct {
+        frame_t      kind;
+        int unsigned byte_idx;
+    } counter_byte_t;
+
+    counter_byte_t counter_bytes[uvm_reg_addr_t];
+    bit [31:0]     frame_count[frame_t];
+    bit [31:0]     frame_snapshot[frame_t];
+
     function void build_phase(uvm_phase phase);
         super.build_phase(phase);
         i2c_fifo    = new("i2c_fifo", this);
@@ -40,10 +49,43 @@ class tx_ref_model extends uvm_component;
             `uvm_fatal(get_name(), "Failed to get TX register block")
     endfunction: connect_phase
 
+    function void map_frame_counter(frame_t kind, uvm_reg rg);
+        uvm_reg_addr_t addresses[];
+        void'(rg.get_addresses(reg_block.default_map, addresses));
+        foreach (addresses[i])
+            counter_bytes[addresses[i]] = '{kind, i};
+        frame_count[kind] = '0;
+        frame_snapshot[kind] = '0;
+    endfunction
+
+    function void count_frame(frame_t kind);
+        if (!(&frame_count[kind]))
+            frame_count[kind]++;
+    endfunction
+
+    function bit is_frame_counter_read(spi_transaction tr);
+        return tr.op == spi_transaction::READ && counter_bytes.exists(tr.addr);
+    endfunction
+
     function void write_spi(spi_transaction tr);
         `uvm_info(get_name(), {"Get tr: ", tr.convert2string()}, UVM_FULL)
-        if (tr.op == spi_transaction::WRITE) begin
-            if (tr.addr == 7'(int_enable_reg_addr)) begin
+        if (is_frame_counter_read(tr)) begin
+            counter_byte_t sel = counter_bytes[tr.addr];
+            spi_transaction exp = tr.clone_me();
+
+            // Чтение младшего байта фиксирует все 32 бита до следующего чтения этого байта.
+            if (sel.byte_idx == 0)
+                frame_snapshot[sel.kind] = frame_count[sel.kind];
+            exp.data = frame_snapshot[sel.kind][8 * sel.byte_idx +: 8];
+            exp_spi_ap.write(exp);
+        end
+        else if (tr.op == spi_transaction::WRITE) begin
+            if (tr.addr == 7'(reg_block.CMD_REG.get_address()) &&
+                tr.data[reg_block.CMD_REG.clr_counters_cmd.get_lsb_pos()]) begin
+                foreach (frame_count[kind])
+                    frame_count[kind] = '0;
+            end
+            else if (tr.addr == 7'(int_enable_reg_addr)) begin
                 i2c_nack_irq_en = tr.data[3];
             end 
             // W1C
@@ -67,6 +109,10 @@ class tx_ref_model extends uvm_component;
 
         int_enable_reg_addr     = reg_block.INT_ENABLE_REG.get_address();
         i2c_sensor_err_reg_addr = reg_block.I2C_SENSOR_ERR_REG.get_address();
+        map_frame_counter(FRAME_SYNC,         reg_block.CNT_SYNC_FRAMES);
+        map_frame_counter(FRAME_RAW,          reg_block.CNT_RAW_FRAMES);
+        map_frame_counter(FRAME_KEY,          reg_block.CNT_KEY_FRAMES);
+        map_frame_counter(FRAME_REFRESH_SYNC, reg_block.CNT_REFRESH_FRAMES);
     endfunction: start_of_simulation_phase
 
     function tx_dedup_policy get_policy();

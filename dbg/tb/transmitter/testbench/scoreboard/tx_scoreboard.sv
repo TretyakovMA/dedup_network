@@ -45,9 +45,23 @@ class tx_scoreboard extends uvm_scoreboard;
         ref_model.exp_sdr_ap.connect(this.exp_sdr_ap);
     endfunction
 
-    // Ответы на чтение SPI пока только журналируются.
     function void write_spi(spi_transaction tr);
-        `uvm_info(get_name(), {"Get tr: ", tr.convert2string()}, UVM_FULL)
+        spi_transaction exp;
+
+        if (!ref_model.is_frame_counter_read(tr))
+            return;
+        if (exp_spi_q.size() == 0) begin
+            `uvm_error(get_name(), {"Unexpected frame counter read: ", tr.convert2string()})
+            return;
+        end
+
+        exp = exp_spi_q.pop_front();
+        if (!exp.compare(tr)) begin
+            `uvm_error(get_name(), $sformatf("Expected %s, received %s", exp.convert2string(), tr.convert2string()))
+        end
+        else begin
+            `uvm_info({get_name(), " mark_green"}, {"Successful check: ", tr.convert2string()}, UVM_MEDIUM)
+        end
     endfunction
 
     function void write_spi_irq(bit irq);
@@ -69,6 +83,8 @@ class tx_scoreboard extends uvm_scoreboard;
         end
 
         exp = exp_sdr_q.pop_front();
+        // Считаем ожидаемый тип только при выходе кадра на SDR.
+        ref_model.count_frame(exp.frame_type);
         if (!exp.compare(tr)) begin
             `uvm_error(get_name(), $sformatf("Expected %s, received %s", exp.convert2string(), tr.convert2string()))
         end

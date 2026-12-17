@@ -29,6 +29,13 @@ class tx_sdr_traffic_seq extends tx_base_seq;
         end while (value[busy_bit] !== 1'b0 || value[paused_bit] !== 1'b0);
     endtask
 
+    task read_frame_counter(uvm_reg rg);
+        rg.read(status, value);
+        if (status != UVM_IS_OK)
+            `uvm_fatal(get_name(), $sformatf("Read from %s failed: %s", rg.get_name(), status.name()))
+        `uvm_info(get_name(), $sformatf("%s = %0d", rg.get_name(), value), UVM_LOW)
+    endtask
+
     task body();
         sdr_transaction frame;
 
@@ -50,6 +57,10 @@ class tx_sdr_traffic_seq extends tx_base_seq;
         set_poll_enable(1'b0);
         wait_for_i2c_idle();
         wait_for_idle();
+        read_frame_counter(reg_block.CNT_SYNC_FRAMES);
+        read_frame_counter(reg_block.CNT_RAW_FRAMES);
+        read_frame_counter(reg_block.CNT_KEY_FRAMES);
+        read_frame_counter(reg_block.CNT_REFRESH_FRAMES);
     endtask
 endclass
 `endif
